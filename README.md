@@ -1,0 +1,75 @@
+# Meadow
+
+An offline Windows app for practising with your own question banks, in the style of PrairieLearn:
+
+- **Multiple choice / select-all** (cross out choices you have ruled out; partial credit on or off per question, section or test), **type-in boxes** (text, numbers, several blanks) and **coding questions** with an editor for each file, a **Run** button and hidden auto-graded tests (Java, Python, JavaScript; C and C++ if installed)
+- **Save & Grade** or **Save only**, set per question
+- Scores, every submission with its test results, the correct answer and explanations
+- **Notes** (Markdown with math, PDF, images, code) on their own page or in a side panel next to a question
+- **Math answers** (Calc 3 ready): formulas, vectors and plane equations are checked by value, so any equivalent form counts. Live preview under the box, and a **Σ symbols panel** (Ctrl+M) with Greek, calculus and vector symbols
+- **Practice mode** (hints, answers, optional hidden scores, AI tutor) and **Test mode** (no help, graded only when you finish)
+- **ChatGPT tutor** (optional): short explanations of why an answer is wrong and why the right one is right, plus follow-up questions. Saved with your submissions
+- **Export results** (Ctrl+E) to Markdown or JSON, including everything the AI tutor wrote
+- **Timed tests and multiple attempts**, like PrairieLearn: pick a time limit when you start a test attempt. The clock only runs while you are in the test (it pauses when you leave the test or close Meadow), and your saved answers are graded automatically when it hits 0. Practice and Test each keep numbered attempts you can go back to
+- A clean custom interface in light and dark mode: its own title bar, menus, pop-ups, tooltips and controls instead of the plain Windows ones. All progress is saved on this computer
+
+## Where the answers come from
+
+The bank file you open contains the questions **and** the answer key: `"correct": true` on choices, `answers`/`numeric`/`math` on boxes, and hidden tests plus a `solution` for code. Meadow has no answer knowledge of its own. It grades only against what the file says, and the grading happens in the app's background process, so the key isn't sent to the question screen until you reveal it. A question with no key can only be Saved, not graded.
+
+## ChatGPT tutor: getting an API key
+
+1. Sign in at <https://platform.openai.com/api-keys> (this is the OpenAI **API** site. A ChatGPT Plus subscription doesn't include API credit).
+2. Add a payment method or credit under **Settings › Billing** (<https://platform.openai.com/settings/organization/billing>). Explanations with the default `gpt-5.4-mini` model cost a fraction of a cent each.
+3. Click **Create new secret key**, give it a name such as "Meadow" and copy it (it starts with `sk-`). OpenAI shows it only once.
+4. In Meadow, click the **Settings** button in the top bar (sliders icon, or press **Ctrl+,**), paste the key, click **Save key**, then **Test connection**.
+
+The key is encrypted with your Windows account and never shown in the app again, not even partly. It isn't included in exports, and the question screen never sees it. To change it, paste a new one. To remove it, click **Remove key**. Only the question, your answer and the grading are sent to OpenAI, and only when an explanation is requested in Practice mode (or after a finished test).
+
+## Install
+
+**Easiest:** download **Meadow-Setup-1.0.0.exe** (installer: choose a folder, adds Start-menu and desktop shortcuts, uninstall from Windows Settings) or **Meadow-Portable-1.0.0.exe** (no install, just run it) from the [Releases page](https://github.com/CodePraisy/Meadow/releases). Windows SmartScreen may warn because the app isn't code-signed: click *More info › Run anyway*.
+
+**From the source code** (needs [Node.js](https://nodejs.org)):
+
+1. First time only: double-click **Install.bat** (or run `npm install`).
+2. Double-click **Start Meadow.bat** (or run `npm start`). To get a desktop icon, right-click **Create Desktop Shortcut.ps1** and choose *Run with PowerShell*.
+
+**Build the installers yourself:** run `npm run dist`. The installer and the portable exe appear in `dist/`. (`npm run icons` redraws the icons from `build/icon.svg`.)
+
+Your progress, settings and API key are stored in `%APPDATA%\Meadow`, so they carry over between the installed app and the source version, and survive uninstalling.
+
+## Using the app
+
+- **Open bank** (top right) opens a folder or a `.json` file, makes a new bank, opens the sample, or reopens a recent bank.
+- The **☰ menu** has everything else: notes, export, symbols, light/dark, zoom, guides, keyboard shortcuts and *About*.
+- Hover over any button for a tip. **Esc** closes menus and pop-ups.
+
+Coding questions use the compilers on your PATH (Java needs a JDK; Python needs Python 3). **☰ menu › Compilers & runtimes** shows what was found.
+
+## Files
+
+| Path | What it is |
+|---|---|
+| `HOW TO MAKE QUESTIONS.md` | Step-by-step guide: formatting, images, coding questions, notes, sharing (**F1** in the app) |
+| `QUESTION_FORMAT.md` | Full reference of every field (**Shift+F1**) |
+| `practice-tests/` | Ready-to-use practice tests: Data Structures (Java) and Calc 3 (open the `.json` with **Open bank file**) |
+| `samples/Sample Bank/` | One of every question type, as a folder bank |
+| `src/` | Loader, grader and runner (`src/graders/` holds the test helpers) |
+| `renderer/` | The user interface (`ui.js` has the custom menus, pop-ups, tooltips and select boxes; `styles.css` the light/dark design) |
+| `build/` | App icon (`icon.svg` is the source; `make-icons.js` makes the PNG and ICO files) |
+
+## Shortcuts
+
+| Key | Action |
+|---|---|
+| `Ctrl+Enter` | Save & Grade |
+| `Ctrl+S` | Save only |
+| `Ctrl+'` | Run your main program |
+| `Alt+←` / `Alt+→` | Previous / next question |
+| `Ctrl+B` | Notes side panel |
+| `Ctrl+Shift+L` | Light / dark mode |
+| `Ctrl+M` | Symbols panel (Greek, calculus, vectors…) |
+| `Ctrl+E` | Export results (with AI explanations) |
+| `Ctrl+,` | Settings: ChatGPT key, model, theme |
+| `F5` | Reload the bank after editing files |

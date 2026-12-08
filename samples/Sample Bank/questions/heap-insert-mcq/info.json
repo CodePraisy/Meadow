@@ -1,0 +1,14 @@
+{
+  "title": "Heap insertion cost",
+  "topic": "Heaps",
+  "type": "mcq",
+  "points": 2,
+  "shuffle": true,
+  "choices": [
+    { "text": "$O(1)$", "feedback": "That is the *average* for random inserts, but not the worst case." },
+    { "text": "$O(\\log n)$", "correct": true, "feedback": "Right — the new element percolates up at most the height of the tree." },
+    { "text": "$O(n)$", "feedback": "No full scan is needed." },
+    { "text": "$O(n \\log n)$" }
+  ],
+  "explanation": "Insertion adds the element at the next open leaf and **percolates up**. A complete binary tree with $n$ nodes has height $\\lfloor \\log_2 n \\rfloor$, so the worst case is $O(\\log n)$."
+}

@@ -1,0 +1,22 @@
+{
+  "title": "Sum of evens (inline JavaScript)",
+  "topic": "Arrays",
+  "type": "code",
+  "language": "javascript",
+  "points": 3,
+  "main": "main.js",
+  "prompt": "Implement `sumEvens(arr)` in **solution.js** so that it returns the sum of the even numbers in `arr`.\n\n*This whole question — starter files, tests and solution — is written inline in info.json, with no extra folders.*",
+  "files": {
+    "solution.js": "function sumEvens(arr) {\n  // TODO\n  return 0;\n}\n\nmodule.exports = { sumEvens };\n",
+    "main.js": "const { sumEvens } = require('./solution');\nconsole.log(sumEvens([1, 2, 3, 4]));\n"
+  },
+  "gradedFiles": ["solution.js"],
+  "tests": {
+    "files": {
+      "tests.js": "const { test, assertEqual } = require('./grader');\nconst { sumEvens } = require('./solution');\ntest('Example', 1, () => assertEqual(6, sumEvens([1, 2, 3, 4])));\ntest('Empty array', 1, () => assertEqual(0, sumEvens([])));\ntest('Negatives', 1, () => assertEqual(-6, sumEvens([-2, -4, 3])));\n"
+    }
+  },
+  "solution": {
+    "solution.js": "function sumEvens(arr) {\n  return arr.filter(x => x % 2 === 0).reduce((a, b) => a + b, 0);\n}\n\nmodule.exports = { sumEvens };\n"
+  }
+}

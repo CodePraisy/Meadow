@@ -1,0 +1,137 @@
+{
+  "title": "Practice Test 2 — Calc 3 (Multivariable Calculus)",
+  "description": "10 questions, 36 points. Math boxes accept anything equivalent: `2xy`, `2*x*y` and `y·2x` all count. Use the **Σ** button or **Ctrl+M** for symbols (π, θ, √, ⟨ ⟩, î ĵ k̂ …) and check the live preview under each box.",
+  "timeLimitMinutes": 50,
+  "sections": [
+    {
+      "title": "Part A — Derivatives",
+      "questions": [
+        {
+          "id": "partial-fx",
+          "title": "Partial derivative",
+          "topic": "Partial derivatives",
+          "type": "text",
+          "points": 3,
+          "prompt": "Let $f(x,y) = x^2 y^3 + \\sin(xy)$. Find $f_x$.",
+          "label": "$f_x =$",
+          "math": true,
+          "answer": "2*x*y^3 + y*cos(x*y)",
+          "explanation": "Treat $y$ as a constant: $\\frac{\\partial}{\\partial x}(x^2y^3) = 2xy^3$ and, by the chain rule, $\\frac{\\partial}{\\partial x}\\sin(xy) = y\\cos(xy)$."
+        },
+        {
+          "id": "gradient",
+          "title": "Gradient vector",
+          "topic": "Gradient",
+          "type": "text",
+          "points": 4,
+          "prompt": "Find $\\nabla f$ for $f(x,y,z) = xe^{yz}$. Write it as a vector, e.g. `⟨a, b, c⟩` or `a i + b j + c k`.",
+          "label": "$\\nabla f =$",
+          "math": true,
+          "answer": "<e^(y*z), x*z*e^(y*z), x*y*e^(y*z)>",
+          "explanation": "$\\nabla f = \\langle f_x, f_y, f_z\\rangle = \\langle e^{yz},\\ xze^{yz},\\ xye^{yz}\\rangle$."
+        },
+        {
+          "id": "directional",
+          "title": "Directional derivative",
+          "topic": "Gradient",
+          "type": "text",
+          "points": 4,
+          "prompt": "Find the directional derivative of $f(x,y) = x^2 + 3xy$ at $(1, 2)$ in the direction of $\\mathbf{v} = \\langle 3, 4\\rangle$. An exact value or a decimal is fine.",
+          "label": "$D_{\\mathbf{u}}f(1,2) =$",
+          "numeric": "36/5",
+          "explanation": "$\\nabla f = \\langle 2x+3y,\\ 3x\\rangle = \\langle 8, 3\\rangle$ at $(1,2)$. With $\\mathbf{u} = \\langle 3/5, 4/5\\rangle$: $D_{\\mathbf u}f = \\frac{24 + 12}{5} = \\frac{36}{5}$."
+        },
+        {
+          "id": "tangent-plane",
+          "title": "Tangent plane",
+          "topic": "Tangent planes",
+          "type": "text",
+          "points": 4,
+          "prompt": "Find an equation of the tangent plane to $z = x^2 + y^2$ at the point $(1, 2, 5)$. Any equivalent equation counts.",
+          "label": "Plane:",
+          "math": true,
+          "answer": "z = 2x + 4y - 5",
+          "explanation": "$z_x = 2x = 2$, $z_y = 2y = 4$, so $z - 5 = 2(x-1) + 4(y-2)$, i.e. $z = 2x + 4y - 5$."
+        },
+        {
+          "id": "critical-point",
+          "title": "Classify a critical point",
+          "topic": "Optimization",
+          "type": "mcq",
+          "points": 3,
+          "shuffle": true,
+          "prompt": "For $f(x,y) = x^2 - y^2$, the point $(0,0)$ is a …",
+          "choices": [
+            { "text": "saddle point", "correct": true, "feedback": "$D = f_{xx}f_{yy} - f_{xy}^2 = (2)(-2) - 0 = -4 < 0$." },
+            { "text": "local minimum", "feedback": "Along the $y$-axis $f$ decreases, so it isn't a minimum." },
+            { "text": "local maximum", "feedback": "Along the $x$-axis $f$ increases, so it isn't a maximum." },
+            { "text": "the test is inconclusive", "feedback": "That happens only when $D = 0$; here $D = -4$." }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Part B — Vectors and integrals",
+      "questions": [
+        {
+          "id": "cross-product",
+          "title": "Cross product",
+          "topic": "Vectors",
+          "type": "text",
+          "points": 4,
+          "prompt": "Compute $\\langle 1, 2, 3\\rangle \\times \\langle 4, 5, 6\\rangle$.",
+          "label": "Result:",
+          "math": true,
+          "answer": "<-3, 6, -3>",
+          "explanation": "$\\langle 2\\cdot 6 - 3\\cdot 5,\\ 3\\cdot 4 - 1\\cdot 6,\\ 1\\cdot 5 - 2\\cdot 4\\rangle = \\langle -3, 6, -3\\rangle$."
+        },
+        {
+          "id": "double-integral",
+          "title": "Double integral",
+          "topic": "Double integrals",
+          "type": "text",
+          "points": 4,
+          "prompt": "Evaluate $\\displaystyle\\int_0^1\\!\\int_0^2 (x + y)\\,dy\\,dx$.",
+          "label": "Value:",
+          "numeric": 3,
+          "explanation": "Inner: $\\int_0^2 (x+y)\\,dy = 2x + 2$. Outer: $\\int_0^1 (2x+2)\\,dx = 1 + 2 = 3$."
+        },
+        {
+          "id": "polar-area",
+          "title": "Polar coordinates",
+          "topic": "Double integrals",
+          "type": "text",
+          "points": 4,
+          "prompt": "Evaluate $\\displaystyle\\iint_D (x^2+y^2)\\,dA$ where $D$ is the disk $x^2 + y^2 \\le 4$. Give an exact answer (use `π` or `pi`).",
+          "label": "Value:",
+          "numeric": "8pi",
+          "explanation": "In polar: $\\int_0^{2\\pi}\\int_0^2 r^2 \\cdot r\\,dr\\,d\\theta = 2\\pi \\cdot \\frac{2^4}{4} = 8\\pi$."
+        },
+        {
+          "id": "spherical-jacobian",
+          "title": "Spherical coordinates",
+          "topic": "Triple integrals",
+          "type": "text",
+          "points": 3,
+          "prompt": "In spherical coordinates $(\\rho, \\theta, \\phi)$, $dV = J\\,d\\rho\\,d\\theta\\,d\\phi$. What is $J$? (Type `rho` and `phi`, or use ρ and φ from the Σ panel.)",
+          "label": "$J =$",
+          "math": true,
+          "answer": "rho^2*sin(phi)",
+          "explanation": "$dV = \\rho^2 \\sin\\phi\\,d\\rho\\,d\\theta\\,d\\phi$."
+        },
+        {
+          "id": "potential",
+          "title": "Potential function",
+          "topic": "Line integrals",
+          "type": "text",
+          "points": 3,
+          "prompt": "$\\mathbf F(x,y) = \\langle 2xy,\\ x^2 + 3y^2\\rangle$ is conservative. Find a potential function $f$ with $\\nabla f = \\mathbf F$. (Any constant is fine.)",
+          "label": "$f =$",
+          "math": { "upToConstant": true },
+          "answer": "x^2*y + y^3",
+          "explanation": "$f = \\int 2xy\\,dx = x^2 y + g(y)$; then $f_y = x^2 + g'(y) = x^2 + 3y^2$ gives $g = y^3$. So $f = x^2y + y^3 + C$."
+        }
+      ]
+    }
+  ]
+}

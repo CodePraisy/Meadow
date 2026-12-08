@@ -1,0 +1,296 @@
+# Meadow question format
+
+A **bank** is a set of questions (plus optional notes). You can write one in either of two ways:
+
+| Layout | Open it with | Good for |
+|---|---|---|
+| **Single file:** `My Test.json` with every question inline | **Open bank › Open bank file** | Sharing and uploading one file; generating with AI |
+| **Folder:** `bank.json` + `questions/<id>/…` + `notes/` | **Open bank › Open bank folder** | Big coding questions with many files; notes |
+
+Press **F5** after you edit any file to reload the bank. Your progress is kept as long as question `id`s stay the same.
+
+---
+
+## 1. The bank
+
+```json
+{
+  "title": "Practice Test 1",
+  "description": "Shown on the overview page (Markdown).",
+  "timeLimitMinutes": 75,
+  "sections": [
+    { "title": "Part A", "questions": [ /* questions */ ] },
+    { "title": "Part B", "questions": [ /* questions */ ] }
+  ]
+}
+```
+
+- Use `"questions": [ … ]` instead of `sections` if you don't want parts.
+- In a **folder bank**, a question entry can be just its folder name — `"questions": ["heap-mcq", "k-largest"]` — and Meadow reads `questions/heap-mcq/info.json`. If `bank.json` lists no questions, every folder under `questions/` is loaded in name order.
+- `timeLimitMinutes` (optional) is the suggested time limit when you start a Test attempt (you can change it each time) and the default for the Practice study timer.
+- `notes` (optional, folder banks): a folder or list of folders of notes. Defaults to `notes/`.
+
+## 2. Fields every question can use
+
+| Field | Meaning |
+|---|---|
+| `id` | Unique id (inline questions). Folder questions use the folder name. **Changing it resets progress.** |
+| `title` | Shown in the list and question header |
+| `type` | `mcq`, `checkbox`, `text`, `essay` or `code` (see below) |
+| `prompt` | The question, in **Markdown** with LaTeX math (`$x^2$`, `$$\sum_i i$$`). In a folder you can put it in `question.md` instead. |
+| `points` | Points the question is worth (default 1; coding default 10) |
+| `topic` | Short label shown in the list |
+| `mode` | `"grade"` → **Save & Grade** + **Save only** buttons. `"save"` → only **Save** (not auto-graded). Default: `grade` if the question has an answer key or tests, otherwise `save`. |
+| `maxAttempts` | Limit graded attempts (default unlimited) |
+| `hint` | Markdown shown when the student clicks **Show hint** |
+| `explanation` | Markdown shown in the **Correct answer** panel (or `explanation.md`) |
+| `reveal` | When the correct answer can be shown: `button` (default: after a submission, via a button), `after-submit`, `after-correct`, `never`. It's always shown after a 100% score or once attempts run out. |
+
+> **LaTeX inside JSON:** backslashes must be doubled — `"$O(\\log n)$"`. (Meadow forgives a single `\log`, but `\n`, `\t`, `\f`, `\b`, `\r` and `\u` are real JSON escapes, so write `\\frac`, `\\times`, `\\beta` and similar.) Or keep math-heavy prompts in a `question.md` file, where no escaping is needed.
+
+### Images
+
+Paths are relative to the **question's folder** (folder banks) or to the **folder holding the .json file** (single-file banks):
+
+```markdown
+![BST](tree.png)                          <!-- full size -->
+<img src="images/tree.png" width="300">   <!-- set the width -->
+```
+
+Images work in prompts, choices, labels, hints, explanations and notes. An inline question can also set `"dir": "some/folder"` to pick its own base folder for images.
+
+## 3. Multiple choice — `mcq` / `checkbox`
+
+```json
+{
+  "id": "heap-insert",
+  "title": "Heap insertion cost",
+  "type": "mcq",
+  "points": 2,
+  "prompt": "Worst-case time to insert into a binary heap of $n$ elements?",
+  "shuffle": true,
+  "choices": [
+    { "text": "$O(1)$" },
+    { "text": "$O(\\log n)$", "correct": true, "feedback": "Percolate up the height of the tree." },
+    { "text": "$O(n)$" }
+  ]
+}
+```
+
+- **One** correct choice → radio buttons. **Several** correct choices (or `"type": "checkbox"`, or `"multiple": true`) → "select all that apply".
+- `partialCredit` (select-all only). Put it on a question, on a section (`"sections": [{ "title", "partialCredit", "questions" }]`) or at the top of the bank to set it for every select-all question. A question's own setting wins over its section, which wins over the bank. Values:
+  - `true` or `"net"` (**default**): (correct picks − wrong picks) ÷ number of correct choices, never below 0.
+  - `"each"`: every choice is one decision. Ticking a correct choice or leaving a wrong one blank each earns an equal share (PrairieLearn's "every decision counts").
+  - `false`: all or nothing.
+
+  The question shows which rule applies next to "Select all that apply" (hover it for details).
+- `feedback` is shown after grading for each choice the student picked.
+- Shorthand: `"choices": ["A text", "B text"], "answer": "B"` (a letter, a 0-based index, or the choice text; use a list for several).
+
+## 4. Type-in — `text`
+
+One box:
+
+```json
+{ "type": "text", "prompt": "Minimum height of a BST with 15 nodes?", "label": "Height =", "numeric": 3 }
+```
+
+Several boxes (`blanks`), each scored separately (`weight` default 1):
+
+```json
+{
+  "type": "text",
+  "prompt": "Fill in each blank.",
+  "blanks": [
+    { "label": "$13_{10}$ in binary:", "answers": ["1101", "0b1101"], "ignoreWhitespace": true },
+    { "label": "`0xFF` in decimal:", "numeric": 255 },
+    { "label": "3.14159 to 2 dp:", "numeric": { "value": 3.14, "tolerance": 0.005 } },
+    { "label": "A Java keyword:", "regex": "public|private|protected", "weight": 2 }
+  ]
+}
+```
+
+| Blank field | Meaning |
+|---|---|
+| `answers` | Accepted answers (text). Case-insensitive unless `"caseSensitive": true`; spaces trimmed. |
+| `numeric` | Number to compare against. The key may be an expression (`"8pi/3"`, `"sqrt(2)/2"`). Students may type `255`, `2.5e3`, `1/3`, `50%`, `8π/3`, `√2/2`, `e^2`. Non-integers allow 0.01% relative error by default; override with `tolerance` (absolute) or `{ "value", "tolerance", "relative" }`. |
+| `math` | `true` (or `"type": "math"`): the answer is a **formula**, checked by value at random points, so any equivalent form counts. Works for expressions (`2*x*y + y*cos(x*y)`), vectors (`<1, 2, 3>`; students may type `⟨1,2,3⟩` or `i + 2j + 3k`) and equations (`z = 2x + 4y - 5`; any rearrangement or non-zero multiple counts). Options: `{ "vars": ["x","y"], "upToConstant": true, "tolerance": 1e-6 }`. `upToConstant` accepts answers that differ by a constant (antiderivatives, potential functions). |
+| `regex` | A pattern that must match the whole answer |
+| `ignoreWhitespace` | Remove all spaces before comparing |
+| `label`, `suffix`, `placeholder`, `width` | Display (label is Markdown) |
+| `multiline`, `rows` | Use a big text area |
+| `display` | What to show in the Correct answer panel instead of the first answer |
+
+## 5. Written answers — `essay` (save only)
+
+```json
+{
+  "type": "essay",
+  "mode": "save",
+  "points": 5,
+  "prompt": "Explain what a hash collision is.",
+  "rows": 8,
+  "referenceAnswer": "Markdown shown after the student saves (via Show correct answer)."
+}
+```
+
+`essay` is just a `text` question with one large box. With no answer key it is saved, not graded.
+
+## 6. Coding questions — `code`
+
+A coding question has three sets of files:
+
+| Set | Folder (folder bank) | Inline key | Who sees it |
+|---|---|---|---|
+| **Workspace**: starter files the student edits (e.g. `Solution.java` to implement, `Main.java` to try things) | `workspace/` | `"files": { "Name.java": "…" }` | Student (one editor per file) |
+| **Tests**: hidden grader files | `tests/` | `"tests": { "files": { … } }` | Hidden |
+| **Solution**: reference answer | `solution/` | `"solution": { … }` | Shown in Correct answer |
+
+```
+questions/k-largest/
+  info.json
+  question.md
+  workspace/Solution.java   ← student implements this
+  workspace/Main.java       ← student's own test driver (Run button)
+  tests/Tests.java          ← hidden tests
+  solution/Solution.java    ← optional
+```
+
+`info.json`:
+
+```json
+{
+  "title": "K largest values",
+  "type": "code",
+  "language": "java",
+  "points": 10,
+  "main": "Main",
+  "gradedFiles": ["Solution.java"],
+  "fileOrder": ["Solution.java", "Main.java"],
+  "readOnly": [],
+  "fileNotes": { "Main.java": "Use this to test your code; it is not graded." },
+  "timeout": 10
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `language` | `java`, `python`, `javascript`, `c`, `cpp` (inferred from file extensions if left out) |
+| `main` | What **Run** executes: a Java class name (`Main`) or a script (`main.py`). Without it there is no Run button. |
+| `gradedFiles` | Only these student files are copied in when grading, so a broken `Main.java` can't fail the tests. Default: every workspace file. |
+| `fileOrder` | Order of the editors |
+| `readOnly` | Files the student can see but not edit (e.g. a provided `Node.java`) |
+| `fileNotes` | Markdown shown above a file's editor |
+| `timeout` | Seconds per run / per IO test (default 10). The whole test run may take up to 6× this (at least 60 s). |
+
+There are **two ways to grade** a coding question.
+
+### 6a. Test harness (recommended — like the screenshot's "Test Results")
+
+Put a test program in `tests/`. When grading, Meadow copies the student's files and then your test files (tests win on name clashes, so you can re-supply files such as `Node.java`), adds the helper library, compiles, and runs:
+
+- **Java:** class `Tests` (or `Test`, `Grade`, `Tester`, or the only test file with a `main`)
+- **Python:** `tests.py`
+- **JavaScript:** `tests.js`
+
+Set `"tests": { "entry": "MyTests" }` to choose another entry point.
+
+**Java — `tests/Tests.java`**
+
+```java
+import java.util.*;
+
+public class Tests {
+    public static void main(String[] args) {
+        Grader.test("Small Test", 4, () -> {
+            List<Integer> got = new Solution().getLargestKNums(new ArrayList<>(List.of(55, 0, 10, 8)), 2);
+            Grader.assertSameElements(List.of(55, 10), got);       // any order
+        });
+
+        Grader.test("Large Test", 10, 3000, () -> { /* 3000 ms limit for this test */ });
+
+        Grader.partial("Partial credit", 6, () -> {
+            int passed = 0;
+            // ... count sub-checks ...
+            return passed / 10.0;                                   // fraction 0..1
+        });
+
+        Grader.test("No built-in sorting", 4, () ->
+            Grader.assertSourceDoesNotContain("Solution.java", "Collections.sort", "Arrays.sort"));
+    }
+}
+```
+
+| `Grader` method | Fails when |
+|---|---|
+| `test(name, points, () -> {…})` | the block throws (any exception or failed assert). Default 5 s time limit. |
+| `test(name, points, timeoutMs, () -> {…})` | …with your own time limit |
+| `partial(name, points, () -> fraction)` | awards `points × fraction` |
+| `assertEquals(expected, actual[, message])` | `!Objects.equals(expected, actual)` |
+| `assertTrue(cond, message)` / `assertFalse` / `assertNotNull` | as named |
+| `assertClose(expected, actual, tolerance)` | doubles differ by more than the tolerance |
+| `assertArrayEquals(int[] / Object[])` | arrays differ |
+| `assertSameElements(expected, actual)` | collections differ ignoring order |
+| `assertThrows(Exception.class, () -> {…})` | nothing (or the wrong thing) is thrown |
+| `assertSourceDoesNotContain(file, "banned", …)` | the student's file uses a banned call (comments ignored) |
+| `fail(message)` | always |
+
+Anything a test prints shows up inside that test's result.
+
+**Python — `tests/tests.py`** (import the student's code *inside* each test, so one error doesn't crash all of them)
+
+```python
+from grader import test, partial, assert_equal, assert_same_elements, assert_close, assert_raises
+
+@test("Example", 2)
+def _():
+    from solution import reverse_words
+    assert_equal("blue is sky the", reverse_words("  the sky  is blue "))
+
+@test("Big input", 3, timeout=2)
+def _():
+    ...
+```
+
+**JavaScript — `tests/tests.js`**
+
+```js
+const { test, partial, assertEqual, assertSameElements } = require('./grader');
+const { sumEvens } = require('./solution');
+test('Example', 1, () => assertEqual(6, sumEvens([1, 2, 3, 4])));
+```
+
+### 6b. Input/output tests (no test code needed)
+
+Give `"tests"` as a **list**. Meadow runs `main` once per test with `input` on stdin and compares stdout to `expected`:
+
+```json
+"tests": [
+  { "name": "n = 5", "points": 1, "input": "5", "expected": "1\n2\nFizz\n4\nBuzz" },
+  { "name": "hidden case", "points": 2, "input": "1", "expected": "1", "hidden": true }
+]
+```
+
+| Field | Meaning |
+|---|---|
+| `match` | `trim` (default: ignores trailing spaces and blank lines at the ends), `exact`, `tokens` (any whitespace), `ignorecase`, `contains`, `regex` |
+| `args` | Command-line arguments |
+| `hidden` | Hide input and expected output from the student |
+
+C and C++ questions use this mode (they need `gcc` / `g++` on your PATH).
+
+### Requirements
+
+Java questions need a JDK (`javac`); Python questions need Python 3; JavaScript runs on Meadow's built-in Node. **☰ menu › Compilers & runtimes** shows what was found.
+
+## 7. Notes
+
+Anything in a folder bank's `notes/` folder appears on the **Notes** page and in the side panel (**Ctrl+B**) next to each question. You can also **Add files** or **Add folder** from the Notes page for any bank (they are linked, not copied).
+
+Shown inside the app: Markdown (with math and code highlighting), PDF, images, HTML, text and code files. Other files (Word, PowerPoint…) open in their default app.
+
+---
+
+## Prompt for making a bank with an AI assistant
+
+> Make a Meadow practice test as a single JSON file following this format: [paste this guide]. Topic: ___. Include ___ multiple-choice, ___ select-all, ___ type-in (use `numeric` where the answer is a number, and `"math": true` with the formula in `answer` where the answer is an expression, vector like `<1,2,3>` or equation like `z = 2x + 3y`), ___ Java coding questions using the `Grader` test harness (with `Solution.java`, `Main.java`, hidden `Tests.java` and a `solution`), and one `essay` question with `mode: "save"` and a `referenceAnswer`. Give every question a unique `id`, `points`, `topic` and an `explanation`. Double every backslash in LaTeX.

@@ -1,0 +1,10 @@
+{
+  "title": "Reverse the words",
+  "topic": "Strings",
+  "type": "code",
+  "language": "python",
+  "points": 6,
+  "gradedFiles": ["solution.py"],
+  "main": "main.py",
+  "prompt": "Write `reverse_words(s)` in **solution.py** that returns the words of `s` in reverse order, separated by single spaces. Extra spaces anywhere in `s` should be ignored.\n\n```python\nreverse_words(\"  the sky  is blue \")  # -> \"blue is sky the\"\n```"
+}

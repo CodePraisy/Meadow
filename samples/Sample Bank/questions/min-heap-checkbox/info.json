@@ -1,0 +1,31 @@
+{
+  "title": "Properties of a min-heap",
+  "topic": "Heaps",
+  "type": "checkbox",
+  "points": 3,
+  "partialCredit": true,
+  "prompt": "Which of the following are **always** true for a binary min-heap stored in an array (root at index 0)? Select all that apply.\n\nFor example, the array `[1, 5, 2, 8, 6]` is this heap:\n\n<img src=\"heap.svg\" alt=\"min-heap diagram\" width=\"300\">",
+  "choices": [
+    {
+      "text": "The smallest element is at index 0.",
+      "correct": true
+    },
+    {
+      "text": "The children of index `i` are at `2i + 1` and `2i + 2`.",
+      "correct": true
+    },
+    {
+      "text": "The array is sorted in ascending order.",
+      "feedback": "Only the heap property holds, e.g. [1, 5, 2] is a valid heap."
+    },
+    {
+      "text": "Every parent is less than or equal to its children.",
+      "correct": true
+    },
+    {
+      "text": "The largest element is always the last element of the array.",
+      "feedback": "The maximum is somewhere among the leaves, not necessarily last."
+    }
+  ],
+  "hint": "Look at the picture: is the array sorted?"
+}

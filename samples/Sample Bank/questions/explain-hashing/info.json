@@ -1,0 +1,11 @@
+{
+  "title": "Explain hash collisions",
+  "topic": "Hashing",
+  "type": "essay",
+  "mode": "save",
+  "points": 5,
+  "prompt": "In 3–5 sentences, explain what a **hash collision** is and describe **two** ways a hash table can resolve collisions.",
+  "rows": 8,
+  "placeholder": "Type your answer…",
+  "referenceAnswer": "A collision happens when two different keys hash to the same bucket index.\n\n- **Separate chaining:** each bucket holds a list (or tree) of entries; colliding keys are appended to the bucket's list.\n- **Open addressing:** on a collision, probe for another empty slot (linear probing, quadratic probing, or double hashing).\n\nKeeping the load factor low (resizing and rehashing) keeps chains/probe sequences short."
+}

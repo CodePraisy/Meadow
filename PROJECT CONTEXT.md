@@ -1,0 +1,165 @@
+# Meadow: project context
+
+A record of the conversation that built Meadow, so work can pick up without the original chat. Paths are relative to the `Meadow` folder.
+
+## 1. What was asked for, in order
+
+1. **Original request:** a custom PrairieLearn/PrairieTest-like **Windows application** where I can load questions and be tested on them. Requirements:
+   - Two modes per question, set by the question: **Save & Grade**, or **Save only**.
+   - Three question types: **MCQ**, **Type in box**, and **Coding** (a main file for testing plus an "implement" file/folder).
+   - The ability to load in **notes** and similar files.
+   - Reference screenshot: a PrairieLearn Java question ("Question 2", k largest values with a priority queue). It showed a `Solution.java` editor, a `Main.java` editor ("not graded"), a grey "Correct answer" panel, and a "Submitted answer" card with a "100%" badge, "Score: 37/37 (100%)" and an expandable "Test Results: ✓ [7/7] Medium Test".
+2. Add **light and dark mode**, with styling that's nice and close to the screenshot.
+3. At the end, send **the format for making these tests**.
+4. Give me **a practice test I can upload**.
+5. Write **a guide** in the folder on how to format questions, upload images, implement coding questions, and so on.
+6. Give me the entire context of the chat (this file).
+
+## 2. What was built
+
+| Item | Where |
+|---|---|
+| The app (Electron, offline) | `main.js`, `preload.js`, `src/`, `renderer/` |
+| Practice test (single file, 13 questions, 60 pts, 75-min timer) | `practice-tests/Practice Test 1 - Data Structures (Java).json` |
+| Script that generates the practice test | `practice-tests/build-practice-test.js` (`node build-practice-test.js`) |
+| Sample bank (every question type, folder layout) | `samples/Sample Bank/` |
+| Step-by-step guide (F1 in the app) | `HOW TO MAKE QUESTIONS.md` |
+| Field reference (Shift+F1 in the app) | `QUESTION_FORMAT.md` |
+| Overview | `README.md` |
+| Launchers | `Install.bat`, `Start Meadow.bat`, `Create Desktop Shortcut.ps1` |
+
+**Run it:** double-click `Start Meadow.bat`, or run `npm start` in the folder. If `node_modules` is ever deleted, run `Install.bat` (`npm install`) first.
+
+**Toolchain on this PC when built:** Node 26.13, npm 11.20, Java/javac 25, Python 3.14. gcc/g++ were not found, so C/C++ questions won't run until one is installed.
+
+**Packages:** `electron` (45.6.1), `monaco-editor` (0.58, loaded through its AMD `min/vs/loader.js`), `marked` (18.4, UMD build), `katex`.
+
+## 3. Features
+
+- **Home:** open a bank folder or `.json` file, create a new bank from the template, open the sample bank, and a recent-banks list. The last bank reopens on launch.
+- **Assessment overview:** total score and progress bar, a table grouped by section (Q#, title, type chip, topic, status/score badge, points), Start/Continue, Notes, optional timer, Reload from disk, Show in Explorer, Reset all progress. Banks with load errors show a red box naming the file and the error.
+- **Question page** (styled after PrairieLearn):
+  - Blue header ("Question N · title", topic badge, points badge).
+  - The prompt in Markdown with KaTeX math, highlighted code blocks and images.
+  - Answer area, then a footer with **Save & Grade** (blue) and **Save only** (grey), or just **Save** for save-only questions, plus an attempt count.
+  - Grey **Correct answer** card.
+  - **Submitted answer N** cards: timestamp, score badge, Hide/Show, "Score: x/y (z%)", and Test Results as expandable rows (✓/✗ [pts/max] name, ms, message, output, and expected-vs-actual for output-comparison tests).
+  - Sidebar: Prev/Next, type, grading mode, best score, submissions, Show hint, Show correct answer, Shuffle choices, All questions, Reset question, and a notes list.
+- **Coding:** one Monaco editor per workspace file that grows with its content, a per-file **Reset file** button, read-only files, a note shown above each file, and a **Run** panel (stdin box, console, exit code and time). Drafts autosave.
+- **Notes:** a Notes page (filter, + Add files, + Add folder, remove linked items) and a resizable side panel (Ctrl+B). Markdown, PDF (Chromium viewer), images, HTML, text and code display in the app; everything else opens externally.
+- **Themes:** light/dark via the ☾/☀ button, View menu or Ctrl+Shift+L. The default follows Windows, the choice is saved, and Monaco switches between `vs` and `vs-dark`.
+- **Shortcuts:** Ctrl+Enter grade, Ctrl+S save only, Ctrl+' run, Alt+←/→ previous/next question, Ctrl+B notes panel, Ctrl+Shift+N notes page, Ctrl+Home overview, Ctrl+O open folder, F5 reload bank, F1 guide, Shift+F1 reference.
+- **Progress** is stored in `%APPDATA%\Meadow` (`settings.json` and `progress/<bankId>.json`). The bank id is a hash of the bank's path, so moving a bank starts its progress fresh. The last 30 submissions per question are kept.
+
+## 4. Architecture
+
+```
+main.js            Electron main process: window, menus, every IPC handler, submit/reveal/reset logic
+preload.js         contextBridge API exposed as window.meadow (contextIsolation + sandbox)
+src/bank.js        Loads a folder or .json bank and normalizes questions; publicQuestion() strips answer keys and tests
+src/grade.js       Grades MCQ and text answers; builds the "Correct answer" data
+src/runner.js      Temp dir, compile, run, timeouts, taskkill, output cap; gradeCode() and runProgram()
+src/store.js       Debounced atomic JSON persistence (settings and per-bank progress)
+src/graders/       Grader.java, grader.py, grader.js: test helpers copied in automatically at grading time
+renderer/index.html, styles.css (light + [data-theme=dark] overrides), markdown.js (marked + KaTeX + heading ids), app.js (all UI)
+```
+
+**Grading flow for code with a test harness:**
+1. Copy the student's files into a temp folder (only `gradedFiles` if that's set).
+2. Copy the files from `tests/` on top. Tests win name clashes, so a provided file such as `Node.java` can be re-supplied.
+3. Add the language's grader helper, compile, and run the entry point: Java `Tests` / `Test` / `Grade` / `Tester`, Python `tests.py`, JS `tests.js`, or whatever `tests.entry` names.
+4. The helper prints one line per test: `##MEADOW##{"name","points","maxPoints","passed","message","output","ms"}`.
+5. The runner parses those lines. Score = earned ÷ max (`totalTestPoints` can set the max).
+
+**Timeouts:**
+- Each test defaults to 5 s. After one test times out, later tests get 1.5 s, so a runaway loop doesn't make grading drag on.
+- The whole test run gets max(6 × `timeout`, 60) seconds. `timeout` defaults to 10.
+
+**Output-comparison tests:** when `"tests"` is a list, the program runs once per case with `input` on stdin and stdout is compared to `expected`. Match modes are `trim` (default), `exact`, `tokens`, `ignorecase`, `contains` and `regex`. Cases can be `hidden`.
+
+## 5. Question format (short version)
+
+The full details are in `QUESTION_FORMAT.md`; the tutorial is in `HOW TO MAKE QUESTIONS.md`.
+
+- **Bank:** `{ "title", "description", "timeLimitMinutes", "sections": [{ "title", "questions": [...] }] }`, or a flat `"questions": [...]`.
+  - In a folder bank, an entry can be just a folder name under `questions/`, read from `info.json` + `question.md`.
+  - If nothing is listed, every folder under `questions/` is loaded in name order.
+- **Fields every question can use:** `id`, `title`, `type` (`mcq` | `checkbox` | `text` | `essay` | `code`), `prompt` (Markdown + `$math$`), `points`, `topic`, `mode` (`grade` | `save`; the default is `grade` when there's an answer key or tests), `maxAttempts`, `hint`, `explanation`, `reveal` (`button` | `after-submit` | `after-correct` | `never`).
+- **mcq:** `choices: [{ text, correct, feedback }]`.
+  - One correct choice gives radio buttons; several give "select all".
+  - `partialCredit` defaults to true: score = (hits − wrong picks) ÷ number of correct choices.
+  - `shuffle` mixes the order.
+  - Shorthand: string choices plus `"answer": "B"`.
+- **text:** a single box set on the question, or `blanks: [{ label, answers[], numeric, tolerance, regex, caseSensitive, ignoreWhitespace, weight, multiline }]`.
+  - Numbers can be typed as `1/3`, `50%` or `2e3`.
+- **essay:** a text question with one large box. Use `mode: "save"` plus `referenceAnswer`.
+- **code:**
+  - `language`, `main` (enables Run), `gradedFiles`, `fileOrder`, `readOnly`, `fileNotes`, `timeout`.
+  - Files come from the `workspace/`, `tests/` and `solution/` folders, or inline as `files`, `tests.files` and `solution`.
+  - `tests` written as a list means output-comparison tests.
+- **Java Grader API:** `test(name, pts[, timeoutMs], () -> {})`, `partial(name, pts, () -> fraction)`, `assertEquals`, `assertTrue` / `assertFalse` / `assertNotNull`, `assertClose`, `assertArrayEquals`, `assertSameElements` (ignores order), `assertThrows`, `assertSourceDoesNotContain(file, banned...)`, `fail`.
+- **Python helper:** `@test(name, pts, timeout=)` and `@partial`, `assert_equal`, `assert_same_elements`, `assert_close`, `assert_raises`, `assert_source_does_not_contain`. Import the student's code inside each test.
+- **JS helper:** `test(name, pts, fn)`, `partial`, `assertEqual`, `assertSameElements`, `assertClose`, `assertThrows`.
+- **Images:** paths are relative to the question folder (folder banks) or to the folder holding the `.json` (single-file banks). Use `<img src="x.png" width="300">` to set a size. An inline question can set `"dir"` for its own base folder.
+- **Notes:** the bank's `notes/` folder (or a `notes/` folder next to the `.json`), plus anything added from the Notes page. Added items are linked, not copied.
+- **JSON gotcha:** LaTeX needs doubled backslashes (`"$\\log n$"`). The loader retries with lone backslashes escaped, but `\n \t \f \b \r \u` are real JSON escapes, so `\frac`, `\times` and similar must be doubled.
+
+## 6. Sample bank and practice test contents
+
+**Sample Bank — Data Structures** (`samples/Sample Bank`, 9 questions, 37 pts):
+- Q1 heap-insert MCQ (shuffled)
+- Q2 min-heap select-all, with the `heap.svg` image
+- Q3 numeric BST height
+- Q4 three-blank number bases
+- Q5 k-largest priority queue: Java harness, 37 test points, the screenshot question
+- Q6 reverse words (Python harness)
+- Q7 FizzBuzz (Java, output-comparison tests)
+- Q8 sum of evens (JavaScript, fully inline)
+- Q9 hash-collision essay (save only)
+- Notes: a heaps Markdown note, a Big-O cheat sheet, `TopK.java`
+
+**Practice Test 1 — Data Structures (Java)** (13 questions, 60 pts):
+- Part A (concepts): ArrayList get, BST traversal, hash table select-all, nested loop Big-O, BFS structure
+- Part B (short answer): max nodes in a height-4 tree (31), three heap-array blanks, the Java FIFO interface
+- Part C (coding):
+  - balanced brackets (10)
+  - reverse a linked list, with read-only `Node.java` (10)
+  - binary search for the first occurrence, with a speed test (8)
+  - sum/average, graded by output (5)
+- Part D (written): TreeMap vs HashMap essay (save only, 8)
+
+## 7. Testing done
+
+- **Headless grader test:** every coding question in both banks scores 100% with its reference solution and partial or zero credit with the starter code.
+- **Error cases:** compile errors are reported; an infinite loop is caught per test and grading still finishes.
+- **MCQ and text grading** checked, including partial credit and numeric/fraction answers.
+- **Scripted run of the real window:** opened the banks, graded an MCQ, blanks and Java code, toggled dark mode, opened the notes panel and Notes page, saved a save-only answer, confirmed the image loads, and opened the guide and followed an in-page link. No console errors.
+- **Caveat:** screenshots taken that way sometimes showed an earlier frame. Results were confirmed by checking the page's elements directly as well.
+
+## 8. Known limitations and ideas
+
+- Student code runs on this PC with only timeouts and an output cap, no sandbox. That's fine for your own banks; be careful with banks from strangers.
+- `System.exit` in student Java ends the test run early. Tests that hadn't run get 0, and a warning is shown.
+- A Java test that times out leaves its thread spinning until the run ends.
+- Installers are built with `electron-builder` (`npm run dist`), but they are not code-signed, so Windows SmartScreen warns on first run.
+- Possible next features: exporting results, randomized question variants (parameterized numbers), a question editor UI, and grading C/C++ with a test harness.
+- **Dev note:** while building, the Bash tool turned `\\` into `\` even inside quoted heredocs. That corrupted JSON, a regex and the `.bat` files until they were rewritten with a file-writing tool. Write files containing backslashes directly, not through shell heredocs.
+
+## 9. Picking this up in a new chat
+
+Paste in or point to this file, `QUESTION_FORMAT.md` and `HOW TO MAKE QUESTIONS.md`, then describe the change you want. The main code is in `renderer/app.js` (UI), `main.js` (IPC/logic), `src/runner.js` (running and grading code) and `src/bank.js` (format and loading).
+
+## 10. Later additions (Dec 2026)
+
+- **Attempts and timed tests:** `progress/<bankId>-attempts.json` holds `{ practice: { current, list }, test: { current, list } }`. Each attempt has its own progress key (practice: `<bankId>`, `<bankId>-p2`…; test: `<bankId>-test`, `<bankId>-test2`…). Test attempts store `timeLimitMin`, `deadline`, `finished`, `finishedBy` (`you` or `time`). The main process enforces the deadline (`scheduleExpiry` timer, plus `expireIfDue` on get, draft and submit, and on bank load after a restart), grades automatically and sends `test-expired` to the window. IPC: `attempt:new`, `attempt:select`, `test:finish`. Old single test progress is migrated to attempt 1.
+- **Modes** (`settings.modes[bankId]` in `%APPDATA%\Meadow\settings.json`): Practice (optional hidden scores + auto-explain) and Test (save only, no hints/notes/answers/AI, `test:finish` grades the last saved answer per question, `test:retake` clears). Test progress is stored as `progress/<bankId>-test.json`.
+- **AI tutor** (`src/ai.js`): OpenAI Responses API, default model `gpt-5.4-mini`, instructions limit replies to ~70 words / 3 bullets so they fit the panel (panel also scrolls). Key encrypted with Electron `safeStorage` (Windows DPAPI). The renderer only gets `hasKey`, never any part of the key, and key-like strings are scrubbed from error messages. Explanations are stored on the submission as `sub.ai.messages`.
+- **Export** (`src/export.js`): Markdown or JSON with questions, answers, scores, correct answers and AI tutor messages.
+- **Math answers** (`src/mathexpr.js`, shared by grader and renderer): own parser (Unicode symbols, implicit multiplication, Greek names, trig/inverse trig, vectors ⟨⟩/ijk, dot/cross, equations). `math: true` blanks are checked by evaluating both sides at random points (equations: equal up to a non-zero multiple; `upToConstant` option). `numeric` keys and student answers may be constant expressions (`8π/3`). Live KaTeX preview under math/number boxes.
+- **Symbols panel** (`renderer/symbols.js`, Σ button / Ctrl+M): Greek, operators, functions, vectors, calculus, relations, sets, super/subscripts. Inserts into the last focused box or code editor.
+- `practice-tests/Practice Test 2 - Calc 3 (Multivariable).json`: 10 questions, 36 points, all math features.
+- **Test clock pauses** when you leave the test: attempts store `usedMs` + `runningSince`; the window reports presence (`test:presence`), a 10 s heartbeat records `lastSeen`, and `recoverClock` stops a clock left running by a crash. Expiry grades automatically and sends `test-expired`.
+- **Cross-outs** for multiple choice (stored in the draft as `{selected, crossed}`) and **partial credit** for select-all (`partialCredit`: net / each / none, set on the bank, a section or a question).
+- **Logo:** `build/icon.svg` (flat green tile, white hills forming an m, small sun). `npm run icons` (`build/make-icons.js`) renders `icon.png`, `icon@2x.png`, a multi-size `icon.ico` and `renderer/logo.svg`.
+- **Custom UI (no default Windows controls):** frameless window with `titleBarStyle: hidden` + `titleBarOverlay` (the dark top bar is the title bar; Windows draws only min/max/close). No Windows menu bar (`Menu.setApplicationMenu(null)`): the **Open bank** and **☰** menus and every keyboard shortcut live in the renderer (`SHORTCUTS` in `app.js`; zoom/fullscreen/devtools/reload go through `win:action`). `renderer/ui.js` has the SVG icon set, floating menus, `askConfirm()` pop-ups (all `confirm()` and `showMessageBox` calls replaced; main no longer asks, the window asks before calling reset/finish), tooltips that replace `title` tooltips, and `fancySelect()` select boxes. `styles.css` was rewritten around light/dark CSS variables with custom checkboxes, radios, inputs, scrollbars and buttons. File open/save dialogs are still the Windows ones.
+- **Installers:** `npm run dist` builds `dist/Meadow-Setup-<version>.exe` (NSIS: pick folder, Start-menu + desktop shortcuts, per-user) and `dist/Meadow-Portable-<version>.exe`. `asar` is off so graders, samples and guides stay real files. `electron` moved to devDependencies; `tar` is overridden to 8.x for the build tool. Data stays in `%APPDATA%\Meadow` for both the installed and source versions.

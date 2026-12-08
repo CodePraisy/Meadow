@@ -1,0 +1,16 @@
+# dependencies and build output
+node_modules/
+dist/
+out/
+
+# logs and local junk
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+
+# never commit secrets
+.env
+.env.*
+*.pem
+*.key

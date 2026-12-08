@@ -1,0 +1,12 @@
+{
+  "title": "Number bases",
+  "topic": "Bits",
+  "type": "text",
+  "points": 3,
+  "prompt": "Fill in each blank.",
+  "blanks": [
+    { "label": "$13_{10}$ in binary:", "answers": ["1101", "0b1101"], "ignoreWhitespace": true, "placeholder": "e.g. 1010" },
+    { "label": "`0xFF` in decimal:", "numeric": 255 },
+    { "label": "Name of the 8-bit unit:", "answers": ["byte", "a byte", "octet"] }
+  ]
+}

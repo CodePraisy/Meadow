@@ -1,0 +1,828 @@
+'use strict';
+const { app, BrowserWindow, ipcMain, dialog, shell, Menu, nativeTheme } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const { pathToFileURL } = require('url');
+
+const bankLib = require('./src/bank');
+const runner = require('./src/runner');
+const grade = require('./src/grade');
+const store = require('./src/store');
+const ai = require('./src/ai');
+const exporter = require('./src/export');
+
+const SAMPLE_BANK = path.join(__dirname, 'samples', 'Sample Bank');
+const FORMAT_GUIDE = path.join(__dirname, 'QUESTION_FORMAT.md');
+const HOWTO_GUIDE = path.join(__dirname, 'HOW TO MAKE QUESTIONS.md');
+const banks = new Map(); // bankId -> loaded bank
+let win = null;
+
+// ---------- helpers ----------
+
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function getBank(bankId) {
+  const b = banks.get(bankId);
+  if (!b) throw new Error('That question bank is not loaded. Re-open it.');
+  return b;
+}
+
+function getQuestion(bankId, qid) {
+  const q = getBank(bankId).questions.find(x => x.id === qid);
+  if (!q) throw new Error(`Question "${qid}" not found.`);
+  return q;
+}
+
+// ---------- modes ----------
+// practice: scores (optional), hints, answers, notes and the AI tutor.
+// test: no help at all; answers are only saved, then graded together when the test is finished.
+// Each mode keeps numbered attempts (like PrairieLearn assessment instances). Every attempt has its own
+// progress file; old attempts are kept for review. A test attempt can have a time limit, which is
+// enforced here (not in the window): when it runs out the attempt is graded automatically.
+function modePrefs(bankId) { return (store.settings().modes || {})[bankId] || {}; }
+function modeName(bankId) { return modePrefs(bankId).mode === 'test' ? 'test' : 'practice'; }
+
+function attemptsIndex(bankId) {
+  const key = `${bankId}-attempts`;
+  let idx = store.load(key, null);
+  if (!idx) {
+    // First run with attempts: turn the old single practice/test progress into attempt 1.
+    const legacy = modePrefs(bankId);
+    const tp = store.progress(`${bankId}-test`);
+    const hasTest = Object.values(tp.questions).some(x => x.submissions?.length || x.draft);
+    idx = {
+      practice: { current: 1, list: [{ n: 1, key: bankId, startedAt: null }] },
+      test: hasTest || legacy.testStartedAt
+        ? { current: 1, list: [{ n: 1, key: `${bankId}-test`, startedAt: legacy.testStartedAt || new Date().toISOString(), finished: !!legacy.testFinished, finishedAt: legacy.testFinishedAt || null, timeLimitMin: null, deadline: null }] }
+        : { current: 0, list: [] }
+    };
+    store.save(key, idx, true);
+  }
+  return idx;
+}
+function saveAttempts(bankId, idx) { store.save(`${bankId}-attempts`, idx, true); }
+function currentAttempt(bankId, mode = modeName(bankId)) {
+  const m = attemptsIndex(bankId)[mode];
+  return m.list.find(a => a.n === m.current) || null;
+}
+function openTestAttempt(bankId) {
+  const list = attemptsIndex(bankId).test.list;
+  const last = list[list.length - 1];
+  if (!last || last.finished) return null;
+  if (last.usedMs === undefined) {
+    // attempts made before the clock could pause: carry over the time already used
+    const limMs = last.timeLimitMin ? last.timeLimitMin * 60000 : null;
+    last.usedMs = limMs && last.deadline ? Math.max(0, limMs - Math.max(0, Date.parse(last.deadline) - Date.now())) : Math.max(0, Date.now() - Date.parse(last.startedAt));
+    last.runningSince = null;
+  }
+  return last;
+}
+
+// ---------- test clock ----------
+// The clock only runs while you are in the test (its overview or questions). Leaving it (practice mode,
+// home, another bank, closing Meadow) pauses it. usedMs is the time used so far; runningSince is set while it runs.
+function clockOf(att) {
+  const used = (att.usedMs || 0) + (att.runningSince ? Math.max(0, Date.now() - Date.parse(att.runningSince)) : 0);
+  const limitMs = att.timeLimitMin ? att.timeLimitMin * 60000 : null;
+  return { usedMs: used, limitMs, remainingMs: limitMs === null ? null : Math.max(0, limitMs - used), running: !!att.runningSince };
+}
+function clockView(att) {
+  const c = clockOf(att);
+  // usedMs here excludes the current run, so the window can add (now - runningSince) itself
+  return { running: c.running, runningSince: att.runningSince || null, usedMs: att.usedMs || 0, limitMs: c.limitMs, remainingMs: c.remainingMs };
+}
+function pauseTest(bankId) {
+  const att = openTestAttempt(bankId);
+  if (!att || !att.runningSince) return;
+  att.usedMs = clockOf(att).usedMs;
+  att.runningSince = null;
+  att.lastSeen = null;
+  saveAttempts(bankId, attemptsIndex(bankId));
+  clearTimeout(expiryTimers.get(bankId));
+}
+function resumeTest(bankId) {
+  const att = openTestAttempt(bankId);
+  if (!att || att.runningSince) return;
+  att.runningSince = new Date().toISOString();
+  att.lastSeen = att.runningSince;
+  saveAttempts(bankId, attemptsIndex(bankId));
+  scheduleExpiry(bankId);
+}
+// After a crash the clock may still say "running": count it only up to the last heartbeat.
+function recoverClock(bankId) {
+  const att = openTestAttempt(bankId);
+  if (!att || !att.runningSince) return;
+  const end = Math.max(Date.parse(att.runningSince), Date.parse(att.lastSeen || att.runningSince));
+  att.usedMs = (att.usedMs || 0) + Math.max(0, end - Date.parse(att.runningSince));
+  att.runningSince = null;
+  att.lastSeen = null;
+  saveAttempts(bankId, attemptsIndex(bankId));
+}
+function pauseAllTests() { for (const id of banks.keys()) { try { pauseTest(id); } catch { /* bank gone */ } } }
+setInterval(() => {
+  for (const id of banks.keys()) {
+    const att = openTestAttempt(id);
+    if (att && att.runningSince) { att.lastSeen = new Date().toISOString(); store.save(`${id}-attempts`, attemptsIndex(id)); }
+  }
+}, 10000).unref?.();
+
+function modeInfo(bankId) {
+  const m = modePrefs(bankId);
+  const mode = modeName(bankId);
+  const att = currentAttempt(bankId, mode);
+  const open = openTestAttempt(bankId);
+  return {
+    mode,
+    showScores: m.showScores !== false,
+    autoExplain: m.autoExplain !== false,
+    attempt: att ? { n: att.n, startedAt: att.startedAt, finished: !!att.finished, finishedAt: att.finishedAt || null, finishedBy: att.finishedBy || null, timeLimitMin: att.timeLimitMin || null, usedMs: att.finished ? att.usedMs ?? null : null } : null,
+    attemptCount: attemptsIndex(bankId)[mode].list.length,
+    testNotStarted: mode === 'test' && !att,
+    testFinished: mode === 'test' && !!att && !!att.finished,
+    testStartedAt: mode === 'test' && att ? att.startedAt : null,
+    testFinishedAt: mode === 'test' && att ? att.finishedAt || null : null,
+    // the open test attempt and its clock (paused unless you are in the test)
+    openTest: open ? { n: open.n, startedAt: open.startedAt, timeLimitMin: open.timeLimitMin || null, clock: clockView(open) } : null,
+    defaultTimeLimit: m.lastTimeLimit ?? null
+  };
+}
+
+function setModeInfo(bankId, patch) {
+  const s = store.settings();
+  s.modes = s.modes || {};
+  s.modes[bankId] = { ...(s.modes[bankId] || {}), ...patch };
+  store.save('settings', s, true);
+  return modeInfo(bankId);
+}
+
+function pkey(bankId) {
+  const att = currentAttempt(bankId);
+  return att ? att.key : `${bankId}-test-none`;
+}
+function testLocked(bankId) { if (modeName(bankId) !== 'test') return false; const a = currentAttempt(bankId); return !a || !a.finished; }
+function testOver(bankId) { if (modeName(bankId) !== 'test') return false; const a = currentAttempt(bankId); return !!a && !!a.finished; }
+function testNotStarted(bankId) { return modeName(bankId) === 'test' && !currentAttempt(bankId); }
+
+function attemptScore(bank, key) {
+  const p = store.progress(key);
+  let earned = 0, max = 0, answered = 0;
+  for (const q of bank.questions) {
+    max += q.points;
+    const qp = p.questions[q.id];
+    if (qp && (qp.submissions.length || qp.draft)) answered++;
+    if (qp && qp.best != null) earned += qp.best * q.points;
+  }
+  return { earned: Math.round(earned * 100) / 100, max, answered };
+}
+
+function attemptsView(bank) {
+  const mode = modeName(bank.id);
+  const idx = attemptsIndex(bank.id)[mode];
+  return {
+    mode, current: idx.current,
+    list: idx.list.map(a => {
+      const sc = attemptScore(bank, a.key);
+      const hidden = mode === 'test' && !a.finished;
+      return {
+        n: a.n, startedAt: a.startedAt, finishedAt: a.finishedAt || null, finished: !!a.finished, finishedBy: a.finishedBy || null,
+        timeLimitMin: a.timeLimitMin || null, usedMs: a.usedMs ?? null,
+        earned: hidden ? null : sc.earned, max: sc.max, answered: sc.answered
+      };
+    })
+  };
+}
+
+// Grade the open test attempt (its last saved answer, or unsaved draft, for each question).
+async function finishTestAttempt(bankId, by) {
+  const bank = getBank(bankId);
+  const idx = attemptsIndex(bankId);
+  const att = openTestAttempt(bankId);
+  if (!att) return false;
+  const p = store.progress(att.key);
+  for (const q of bank.questions) {
+    const qp = p.questions[q.id];
+    if (!qp) continue;
+    if (!qp.submissions.length && qp.draft) qp.submissions.push({ id: Date.now().toString(36) + q.index, time: new Date().toISOString(), answer: qp.draft, graded: false, autoSaved: true });
+    const last = qp.submissions[qp.submissions.length - 1];
+    if (!last || q.mode !== 'grade') continue;
+    try { Object.assign(last, await gradeAnswer(q, last.answer), { graded: true }); } catch (e) { Object.assign(last, { graded: true, score: 0, earned: 0, max: q.points, error: e.message }); }
+    qp.best = last.score;
+  }
+  store.save(att.key, p, true);
+  att.finished = true;
+  if (att.usedMs !== undefined) {
+    const c = clockOf(att);
+    att.usedMs = c.limitMs !== null ? Math.min(c.usedMs, c.limitMs) : c.usedMs;
+    att.runningSince = null;
+  }
+  att.finishedAt = new Date().toISOString();
+  att.finishedBy = by;
+  saveAttempts(bankId, idx);
+  clearTimeout(expiryTimers.get(bankId));
+  return true;
+}
+
+const expiryTimers = new Map();
+const finishing = new Map();
+function finishOnce(bankId, by) {
+  if (!finishing.has(bankId)) finishing.set(bankId, finishTestAttempt(bankId, by).finally(() => finishing.delete(bankId)));
+  return finishing.get(bankId);
+}
+async function expireIfDue(bankId) {
+  const att = openTestAttempt(bankId);
+  if (!att || !att.timeLimitMin) return false;
+  const c = clockOf(att);
+  if (c.usedMs < c.limitMs + 1500) return false; // a moment's grace for a save in flight
+  const done = await finishOnce(bankId, 'time');
+  if (done) send('test-expired', bankId);
+  return done;
+}
+function scheduleExpiry(bankId) {
+  clearTimeout(expiryTimers.get(bankId));
+  const att = openTestAttempt(bankId);
+  if (!att || !att.timeLimitMin || !att.runningSince) return;
+  const ms = Math.max(0, clockOf(att).remainingMs + 1600);
+  expiryTimers.set(bankId, setTimeout(() => expireIfDue(bankId).catch(() => {}), Math.min(ms, 2 ** 31 - 1)));
+}
+
+function aiStatus() {
+  const s = store.settings();
+  const key = ai.decryptKey(s.openaiKeyEnc);
+  return {
+    hasKey: !!key,
+    model: s.openaiModel || ai.DEFAULT_MODEL,
+    suggestedModels: ai.SUGGESTED_MODELS,
+    encryptionAvailable: ai.encryptionAvailable()
+  };
+}
+
+function aiKey() {
+  const key = ai.decryptKey(store.settings().openaiKeyEnc);
+  if (!key) throw new Error('Add your OpenAI (ChatGPT) API key in Settings first.');
+  return key;
+}
+
+async function gradeAnswer(q, answer) {
+  const sub = {};
+  if (q.type === 'mcq') Object.assign(sub, grade.gradeMcq(q, answer));
+  else if (q.type === 'text') Object.assign(sub, grade.gradeText(q, answer));
+  else {
+    const files = Object.fromEntries((answer.files || []).map(f => [f.name, f.content]));
+    sub.result = await runner.gradeCode(q, files);
+    sub.score = sub.result.score;
+  }
+  sub.earned = Math.round(sub.score * q.points * 100) / 100;
+  sub.max = q.points;
+  return sub;
+}
+
+function rememberRecent(bank) {
+  const s = store.settings();
+  s.recent = [{ path: bank.path, title: bank.title, time: Date.now() }, ...(s.recent || []).filter(r => r.path !== bank.path)].slice(0, 12);
+  store.save('settings', s);
+  buildMenu();
+}
+
+function summarize(bank) {
+  const p = store.progress(pkey(bank.id));
+  const locked = testLocked(bank.id);
+  return bank.questions.map(q => {
+    const qp = p.questions[q.id];
+    const subs = qp ? qp.submissions : [];
+    return {
+      id: q.id,
+      status: !qp || (!subs.length && !qp.draft) ? 'unanswered'
+        : subs.some(s => s.graded) ? 'graded' : subs.length ? 'saved' : 'draft',
+      best: qp && !locked ? qp.best : null,
+      attempts: subs.filter(s => s.graded).length,
+      saves: subs.length
+    };
+  });
+}
+
+function publicBank(bank) {
+  return {
+    id: bank.id, path: bank.path, root: bank.root, title: bank.title, description: bank.description,
+    timeLimitMinutes: bank.timeLimitMinutes, errors: bank.errors,
+    isSample: path.resolve(bank.path) === path.resolve(SAMPLE_BANK),
+    questions: bank.questions.map(q => ({
+      id: q.id, index: q.index, title: q.title, topic: q.topic, type: q.type, points: q.points,
+      mode: q.mode, section: q.section, language: q.code ? q.code.language : null, math: !!(q.text && q.text.blanks.some(b => b.math || b.numeric))
+    })),
+    summary: summarize(bank),
+    modeInfo: modeInfo(bank.id),
+    attempts: attemptsView(bank),
+    ai: aiStatus()
+  };
+}
+
+function loadBankAt(p) {
+  const bank = bankLib.loadBank(p);
+  banks.set(bank.id, bank);
+  rememberRecent(bank);
+  recoverClock(bank.id);
+  if (win) win.setTitle(`${bank.title} — Meadow`);
+  return publicBank(bank);
+}
+
+function shouldReveal(q, qp) {
+  if (q.reveal === 'never') return false;
+  const graded = qp.submissions.filter(s => s.graded);
+  if (qp.revealed) return true;
+  if (q.reveal === 'after-submit' && qp.submissions.length) return true;
+  if (qp.best !== null && qp.best >= 0.9999) return true;
+  if (q.maxAttempts && graded.length >= q.maxAttempts) return true;
+  return false;
+}
+
+function questionView(bankId, qid) {
+  const bank = getBank(bankId);
+  const q = getQuestion(bankId, qid);
+  const qp = store.questionProgress(pkey(bankId), qid);
+  const view = bankLib.publicQuestion(q);
+  const locked = testLocked(bankId);
+  const mi = modeInfo(bankId);
+  if (locked) view.hint = '';
+  if (view.mcq && view.mcq.shuffle) {
+    const rnd = mulberry32(qp.seed || 1);
+    const arr = view.mcq.choices.slice();
+    for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; }
+    view.mcq.choices = arr;
+  }
+  const graded = qp.submissions.filter(s => s.graded).length;
+  // After a finished test the answers are always shown for review.
+  const revealed = !locked && (shouldReveal(q, qp) || (testOver(bankId) && qp.submissions.length > 0));
+  return {
+    question: view,
+    position: { index: q.index, total: bank.questions.length, prev: bank.questions[q.index - 1]?.id || null, next: bank.questions[q.index + 1]?.id || null },
+    modeInfo: mi,
+    ai: aiStatus(),
+    state: {
+      draft: qp.draft,
+      submissions: qp.submissions.slice().reverse(),
+      best: locked ? null : qp.best,
+      gradedCount: graded,
+      attemptsLeft: q.maxAttempts && !locked ? Math.max(0, q.maxAttempts - graded) : null,
+      locked,
+      finished: testOver(bankId),
+      revealed,
+      canReveal: !locked && q.reveal !== 'never' && view.hasAnswer && (q.reveal === 'button' || q.reveal === 'after-submit') && qp.submissions.length > 0,
+      correctAnswer: revealed && view.hasAnswer ? grade.correctAnswer(q) : null
+    }
+  };
+}
+
+function listNoteFiles(bank) {
+  const out = [];
+  const exts = new Set(['.md', '.markdown', '.txt', '.pdf', '.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp', '.html', '.htm',
+    '.java', '.py', '.js', '.c', '.cpp', '.h', '.json', '.csv', '.docx', '.pptx', '.xlsx']);
+  const add = (file, group, rel) => {
+    const ext = path.extname(file).toLowerCase();
+    if (!exts.has(ext)) return;
+    out.push({ name: rel || path.basename(file), path: file, ext, group });
+  };
+  const walk = (dir, group, base) => {
+    let names = [];
+    try { names = fs.readdirSync(dir); } catch { return; }
+    for (const n of names.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))) {
+      if (n.startsWith('.')) continue;
+      const f = path.join(dir, n);
+      let st;
+      try { st = fs.statSync(f); } catch { continue; }
+      if (st.isDirectory()) walk(f, group, base);
+      else add(f, group, path.relative(base, f).replace(/\\/g, '/'));
+    }
+  };
+  for (const d of bank.notesDirs) walk(d, 'Bank notes', d);
+  const extra = (store.settings().notes || {})[bank.id] || [];
+  for (const p of extra) {
+    try {
+      if (fs.statSync(p).isDirectory()) walk(p, path.basename(p), p);
+      else add(p, 'Added notes');
+    } catch { out.push({ name: path.basename(p) + ' (missing)', path: p, ext: 'missing', group: 'Added notes', missing: true }); }
+  }
+  return out;
+}
+
+// ---------- IPC ----------
+
+function handle(channel, fn) {
+  ipcMain.handle(channel, async (_e, ...args) => {
+    try { return { ok: true, data: await fn(...args) }; } catch (e) { return { ok: false, error: e.message || String(e) }; }
+  });
+}
+
+handle('bank:pick', async kind => {
+  const r = kind === 'file'
+    ? await dialog.showOpenDialog(win, { title: 'Open question bank file', properties: ['openFile'], filters: [{ name: 'Question bank', extensions: ['json'] }] })
+    : await dialog.showOpenDialog(win, { title: 'Open question bank folder', properties: ['openDirectory'] });
+  if (r.canceled || !r.filePaths.length) return null;
+  return loadBankAt(r.filePaths[0]);
+});
+handle('bank:load', p => loadBankAt(p));
+handle('bank:loadSample', () => loadBankAt(SAMPLE_BANK));
+handle('bank:reload', bankId => loadBankAt(getBank(bankId).path));
+handle('bank:summary', bankId => publicBank(getBank(bankId)));
+handle('bank:recent', () => (store.settings().recent || []).filter(r => fs.existsSync(r.path)));
+handle('bank:forgetRecent', p => {
+  const s = store.settings();
+  s.recent = (s.recent || []).filter(r => r.path !== p);
+  store.save('settings', s);
+  buildMenu();
+  return true;
+});
+handle('bank:newFromTemplate', async () => {
+  const r = await dialog.showSaveDialog(win, { title: 'Create a new question bank folder', defaultPath: path.join(app.getPath('documents'), 'My Question Bank'), buttonLabel: 'Create bank' });
+  if (r.canceled || !r.filePath) return null;
+  if (fs.existsSync(r.filePath)) throw new Error('That folder already exists. Pick a new name.');
+  fs.cpSync(SAMPLE_BANK, r.filePath, { recursive: true });
+  const mf = path.join(r.filePath, 'bank.json');
+  const m = JSON.parse(fs.readFileSync(mf, 'utf8'));
+  m.title = path.basename(r.filePath);
+  fs.writeFileSync(mf, JSON.stringify(m, null, 2));
+  shell.openPath(r.filePath);
+  return loadBankAt(r.filePath);
+});
+
+handle('question:get', async (bankId, qid) => { await expireIfDue(bankId); return questionView(bankId, qid); });
+
+handle('question:draft', async (bankId, qid, answer) => {
+  await expireIfDue(bankId);
+  if (testOver(bankId) || testNotStarted(bankId)) return false;
+  const k = pkey(bankId);
+  const qp = store.questionProgress(k, qid);
+  qp.draft = answer;
+  store.save(k, store.progress(k));
+  return true;
+});
+
+handle('question:submit', async (bankId, qid, answer, wantGrade) => {
+  const q = getQuestion(bankId, qid);
+  await expireIfDue(bankId);
+  if (testNotStarted(bankId)) throw new Error('Start the test first (on the Assessment page).');
+  if (testOver(bankId)) {
+    throw new Error(currentAttempt(bankId)?.finishedBy === 'time'
+      ? "Time's up: this attempt was submitted and graded automatically. Start a new attempt to try again."
+      : 'This attempt is finished. Start a new attempt to answer again.');
+  }
+  const k = pkey(bankId);
+  const qp = store.questionProgress(k, qid);
+  // In test mode answers are only saved; everything is graded when the test is finished.
+  const doGrade = !!wantGrade && q.mode === 'grade' && !testLocked(bankId);
+  if (doGrade && q.maxAttempts && qp.submissions.filter(s => s.graded).length >= q.maxAttempts) {
+    throw new Error('No graded attempts left for this question.');
+  }
+  const sub = { id: Date.now().toString(36), time: new Date().toISOString(), answer, graded: doGrade };
+  if (doGrade) {
+    Object.assign(sub, await gradeAnswer(q, answer));
+    qp.best = Math.max(qp.best ?? 0, sub.score);
+  }
+  qp.submissions.push(sub);
+  if (qp.submissions.length > 30) qp.submissions = qp.submissions.slice(-30);
+  qp.draft = answer;
+  store.save(k, store.progress(k), true);
+  return questionView(bankId, qid);
+});
+
+handle('question:run', async (bankId, qid, files, stdin) => {
+  const q = getQuestion(bankId, qid);
+  if (!testOver(bankId) && !testNotStarted(bankId)) {
+    const k = pkey(bankId);
+    const qp = store.questionProgress(k, qid);
+    qp.draft = { files };
+    store.save(k, store.progress(k));
+  }
+  return runner.runProgram(q, Object.fromEntries(files.map(f => [f.name, f.content])), stdin);
+});
+
+handle('question:reveal', (bankId, qid) => {
+  if (testLocked(bankId)) throw new Error('Answers are hidden during a test.');
+  const k = pkey(bankId);
+  const qp = store.questionProgress(k, qid);
+  qp.revealed = true;
+  store.save(k, store.progress(k), true);
+  return questionView(bankId, qid);
+});
+
+handle('question:newVariant', (bankId, qid) => {
+  const k = pkey(bankId);
+  const qp = store.questionProgress(k, qid);
+  qp.seed = Math.floor(Math.random() * 1e9);
+  qp.draft = null;
+  store.save(k, store.progress(k), true);
+  return questionView(bankId, qid);
+});
+
+// ---------- AI tutor ----------
+
+function findSub(bankId, qid, subId) {
+  const k = pkey(bankId);
+  const qp = store.questionProgress(k, qid);
+  const sub = qp.submissions.find(s => s.id === subId);
+  if (!sub) throw new Error('That submission no longer exists.');
+  return { k, sub };
+}
+
+handle('ai:status', () => aiStatus());
+handle('ai:setKey', key => {
+  key = String(key || '').trim();
+  if (!key) throw new Error('Paste your API key first.');
+  if (/\s/.test(key) || key.length < 20) throw new Error("That doesn't look like an OpenAI API key (they start with \"sk-\").");
+  const s = store.settings();
+  s.openaiKeyEnc = ai.encryptKey(key);
+  store.save('settings', s, true);
+  return aiStatus();
+});
+handle('ai:clearKey', () => {
+  const s = store.settings();
+  delete s.openaiKeyEnc;
+  store.save('settings', s, true);
+  return aiStatus();
+});
+handle('ai:setModel', model => {
+  const s = store.settings();
+  s.openaiModel = String(model || '').trim() || ai.DEFAULT_MODEL;
+  store.save('settings', s, true);
+  return aiStatus();
+});
+handle('ai:test', async () => {
+  const st = aiStatus();
+  const text = await ai.testKey({ key: aiKey(), model: st.model });
+  return { reply: text, model: st.model };
+});
+handle('ai:explain', async (bankId, qid, subId) => {
+  if (testLocked(bankId)) throw new Error('The AI tutor is off during a test.');
+  const q = getQuestion(bankId, qid);
+  const key = aiKey();
+  const model = aiStatus().model;
+  const { k, sub } = findSub(bankId, qid, subId);
+  const text = await ai.explain({ key, model, q, sub });
+  sub.ai = { model, time: new Date().toISOString(), messages: [{ role: 'assistant', content: text }] };
+  store.save(k, store.progress(k), true);
+  return questionView(bankId, qid);
+});
+handle('ai:followUp', async (bankId, qid, subId, question) => {
+  if (testLocked(bankId)) throw new Error('The AI tutor is off during a test.');
+  question = String(question || '').trim();
+  if (!question) throw new Error('Type a question first.');
+  const q = getQuestion(bankId, qid);
+  const key = aiKey();
+  const model = aiStatus().model;
+  const { k, sub } = findSub(bankId, qid, subId);
+  if (!sub.ai || !sub.ai.messages.length) throw new Error('Ask for an explanation first.');
+  const thread = [...sub.ai.messages, { role: 'user', content: question }];
+  const text = await ai.followUp({ key, model, q, sub, thread });
+  sub.ai.messages = [...thread, { role: 'assistant', content: text }];
+  sub.ai.model = model;
+  store.save(k, store.progress(k), true);
+  return questionView(bankId, qid);
+});
+
+// ---------- modes, test flow, export ----------
+
+handle('mode:set', async (bankId, patch) => {
+  getBank(bankId);
+  const cur = modeInfo(bankId);
+  const clean = {};
+  if (patch.mode === 'test' || patch.mode === 'practice') clean.mode = patch.mode;
+  if (typeof patch.showScores === 'boolean') clean.showScores = patch.showScores;
+  if (typeof patch.autoExplain === 'boolean') clean.autoExplain = patch.autoExplain;
+  setModeInfo(bankId, clean);
+  if (cur.mode !== modeName(bankId)) scheduleExpiry(bankId);
+  return publicBank(getBank(bankId));
+});
+
+handle('test:finish', async bankId => {
+  const bank = getBank(bankId);
+  if (!openTestAttempt(bankId)) throw new Error('No test is in progress.');
+  await finishOnce(bankId, 'you');
+  // show the attempt that was just graded
+  const idx = attemptsIndex(bankId);
+  idx.test.current = idx.test.list[idx.test.list.length - 1].n;
+  saveAttempts(bankId, idx);
+  return publicBank(bank);
+});
+
+// Start a new attempt in the current mode. Test attempts can have a time limit (minutes, or null for none).
+handle('attempt:new', async (bankId, opts = {}) => {
+  const bank = getBank(bankId);
+  const mode = modeName(bankId);
+  const idx = attemptsIndex(bankId);
+  const m = idx[mode];
+  if (mode === 'test' && openTestAttempt(bankId)) throw new Error('Finish the attempt in progress first.');
+  const n = (m.list.length ? Math.max(...m.list.map(a => a.n)) : 0) + 1;
+  let key = mode === 'test' ? (n === 1 ? `${bankId}-test` : `${bankId}-test${n}`) : (n === 1 ? bankId : `${bankId}-p${n}`);
+  const now = new Date();
+  const att = { n, key, startedAt: now.toISOString() };
+  if (mode === 'test') {
+    let lim = opts.timeLimitMin == null || opts.timeLimitMin === '' ? null : Number(opts.timeLimitMin);
+    if (lim !== null && (!Number.isFinite(lim) || lim <= 0)) throw new Error('Enter a time limit in minutes (or leave it empty for no limit).');
+    if (lim !== null) lim = Math.min(lim, 24 * 60);
+    // the clock starts now (you clicked Start inside the test) and pauses whenever you leave it
+    Object.assign(att, { finished: false, finishedAt: null, timeLimitMin: lim, usedMs: 0, runningSince: now.toISOString(), lastSeen: now.toISOString() });
+    setModeInfo(bankId, { lastTimeLimit: lim });
+  }
+  store.save(key, { questions: {} }, true);
+  m.list.push(att);
+  m.current = n;
+  saveAttempts(bankId, idx);
+  scheduleExpiry(bankId);
+  return publicBank(bank);
+});
+
+// Look at (and, in practice mode, keep working on) another attempt.
+// The window says whether you are in the test right now; the clock runs only then.
+handle('test:presence', async (bankId, here) => {
+  if (!banks.has(bankId)) return null;
+  for (const id of banks.keys()) if (id !== bankId || !here) pauseTest(id);
+  if (here && modeName(bankId) === 'test') resumeTest(bankId);
+  await expireIfDue(bankId);
+  return modeInfo(bankId);
+});
+
+handle('attempt:select', (bankId, n) => {
+  const bank = getBank(bankId);
+  const mode = modeName(bankId);
+  const idx = attemptsIndex(bankId);
+  const open = mode === 'test' ? openTestAttempt(bankId) : null;
+  if (open && open.n !== n) throw new Error('Finish the test attempt in progress before reviewing other attempts.');
+  if (!idx[mode].list.some(a => a.n === n)) throw new Error('That attempt does not exist.');
+  idx[mode].current = n;
+  saveAttempts(bankId, idx);
+  return publicBank(bank);
+});
+
+handle('bank:export', async bankId => {
+  const bank = getBank(bankId);
+  const mi = modeInfo(bankId);
+  const stamp = new Date().toISOString().slice(0, 10);
+  const safeTitle = bank.title.replace(/[\\/:*?"<>|]+/g, '-').slice(0, 80);
+  const r = await dialog.showSaveDialog(win, {
+    title: 'Export results',
+    defaultPath: path.join(app.getPath('documents'), `${safeTitle} - ${mi.mode}${mi.attempt ? ` attempt ${mi.attempt.n}` : ''} results ${stamp}.md`),
+    filters: [{ name: 'Markdown report', extensions: ['md'] }, { name: 'JSON (all data)', extensions: ['json'] }]
+  });
+  if (r.canceled || !r.filePath) return null;
+  const format = r.filePath.toLowerCase().endsWith('.json') ? 'json' : 'md';
+  const label = mi.attempt ? `${mi.mode} · attempt ${mi.attempt.n}${mi.attempt.timeLimitMin ? ` (${mi.attempt.timeLimitMin}-minute limit${mi.attempt.finishedBy === 'time' ? ', time ran out' : ''})` : ''}` : mi.mode;
+  const text = exporter.build(bank, store.progress(pkey(bankId)), label, testLocked(bankId), format);
+  fs.writeFileSync(r.filePath, text, 'utf8');
+  return r.filePath;
+});
+
+// (the window asks "are you sure" before calling these)
+handle('question:reset', async (bankId, qid) => {
+  const k = pkey(bankId);
+  const p = store.progress(k);
+  delete p.questions[qid];
+  store.save(k, p, true);
+  return questionView(bankId, qid);
+});
+
+handle('bank:resetAll', async bankId => {
+  const att = currentAttempt(bankId, 'practice');
+  store.save(att ? att.key : bankId, { questions: {} }, true);
+  return publicBank(getBank(bankId));
+});
+
+handle('notes:list', bankId => listNoteFiles(getBank(bankId)));
+handle('notes:read', p => {
+  const ext = path.extname(p).toLowerCase();
+  const url = pathToFileURL(p).href;
+  const baseUrl = pathToFileURL(path.dirname(p) + path.sep).href;
+  if (['.md', '.markdown'].includes(ext)) return { kind: 'markdown', content: fs.readFileSync(p, 'utf8'), baseUrl, url };
+  if (['.txt', '.java', '.py', '.js', '.c', '.cpp', '.h', '.json', '.csv'].includes(ext)) return { kind: 'code', content: fs.readFileSync(p, 'utf8'), ext, url };
+  if (ext === '.pdf') return { kind: 'pdf', url };
+  if (['.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp'].includes(ext)) return { kind: 'image', url };
+  if (['.html', '.htm'].includes(ext)) return { kind: 'html', url };
+  return { kind: 'external', url, path: p };
+});
+handle('notes:add', async (bankId, folder) => {
+  const r = await dialog.showOpenDialog(win, folder
+    ? { title: 'Add a folder of notes', properties: ['openDirectory', 'multiSelections'] }
+    : {
+      title: 'Add notes', properties: ['openFile', 'multiSelections'],
+      filters: [{ name: 'Notes', extensions: ['md', 'txt', 'pdf', 'png', 'jpg', 'jpeg', 'gif', 'svg', 'html', 'java', 'py', 'js', 'c', 'cpp', 'json', 'csv', 'docx', 'pptx'] }, { name: 'All files', extensions: ['*'] }]
+    });
+  if (r.canceled) return listNoteFiles(getBank(bankId));
+  const s = store.settings();
+  s.notes = s.notes || {};
+  const cur = new Set(s.notes[bankId] || []);
+  for (const p of r.filePaths) cur.add(p);
+  s.notes[bankId] = [...cur];
+  store.save('settings', s, true);
+  return listNoteFiles(getBank(bankId));
+});
+handle('notes:remove', (bankId, p) => {
+  const s = store.settings();
+  s.notes = s.notes || {};
+  s.notes[bankId] = (s.notes[bankId] || []).filter(x => x !== p);
+  store.save('settings', s, true);
+  return listNoteFiles(getBank(bankId));
+});
+handle('notes:guide', which => ({ kind: 'markdown', content: fs.readFileSync(which === 'howto' ? HOWTO_GUIDE : FORMAT_GUIDE, 'utf8'), baseUrl: pathToFileURL(__dirname + path.sep).href }));
+
+handle('shell:open', p => shell.openPath(p));
+handle('shell:show', p => shell.showItemInFolder(p));
+handle('shell:external', url => { if (/^https?:\/\//i.test(url)) shell.openExternal(url); return true; });
+// The renderer never sees the (encrypted) API key, and may only change display preferences.
+function publicSettings() {
+  const { openaiKeyEnc, ...rest } = store.settings();
+  return rest;
+}
+handle('settings:get', () => publicSettings());
+handle('settings:set', patch => {
+  const s = store.settings();
+  if (patch && (patch.theme === 'light' || patch.theme === 'dark' || patch.theme === 'system')) s.theme = patch.theme;
+  if (patch && Number.isFinite(patch.editorFontSize)) s.editorFontSize = Math.min(28, Math.max(10, patch.editorFontSize));
+  store.save('settings', s);
+  return publicSettings();
+});
+handle('tools:status', () => runner.toolStatus());
+handle('app:info', () => ({ version: app.getVersion(), folder: __dirname }));
+handle('app:openFolder', () => shell.openPath(__dirname));
+// The in-app menu (the window has no Windows menu bar) asks for these.
+handle('win:action', action => {
+  if (!win) return null;
+  const wc = win.webContents;
+  if (action === 'zoom-in') wc.setZoomLevel(Math.min(wc.getZoomLevel() + 0.5, 4));
+  else if (action === 'zoom-out') wc.setZoomLevel(Math.max(wc.getZoomLevel() - 0.5, -3));
+  else if (action === 'zoom-reset') wc.setZoomLevel(0);
+  else if (action === 'fullscreen') win.setFullScreen(!win.isFullScreen());
+  else if (action === 'devtools') wc.toggleDevTools();
+  else if (action === 'reload') wc.reload();
+  else if (action === 'quit') app.quit();
+  return wc.getZoomLevel();
+});
+// Match the window buttons (minimise / maximise / close) to the top bar.
+const TITLEBAR = { color: '#0f172a', symbolColor: '#cbd5e1', height: 48 };
+handle('win:titlebar', (color, symbolColor) => {
+  if (win && typeof win.setTitleBarOverlay === 'function' && /^#[0-9a-f]{6}$/i.test(color || '')) {
+    win.setTitleBarOverlay({ color, symbolColor: /^#[0-9a-f]{6}$/i.test(symbolColor || '') ? symbolColor : TITLEBAR.symbolColor, height: TITLEBAR.height });
+  }
+  return true;
+});
+
+// ---------- window & menu ----------
+
+function send(cmd, arg) { if (win) win.webContents.send('menu', cmd, arg); }
+
+// Meadow draws its own title bar, menus and keyboard shortcuts (renderer/ui.js, renderer/app.js),
+// so there is no Windows menu bar. Copy / paste / undo still work in text boxes.
+function buildMenu() {
+  Menu.setApplicationMenu(null);
+}
+
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1440,
+    height: 920,
+    minWidth: 900,
+    minHeight: 600,
+    title: 'Meadow',
+    icon: path.join(__dirname, 'build', 'icon.ico'),
+    titleBarStyle: 'hidden',
+    titleBarOverlay: TITLEBAR,
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#0b1120' : '#f5f7fb',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      plugins: true // built-in PDF viewer for notes
+    }
+  });
+  win.setMenuBarVisibility(false);
+  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  win.webContents.on('will-navigate', (e, url) => {
+    if (!url.startsWith('file://') || !url.includes('/renderer/index.html')) {
+      e.preventDefault();
+      if (/^https?:\/\//i.test(url)) shell.openExternal(url);
+    }
+  });
+  win.on('closed', () => { win = null; });
+}
+
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) app.quit();
+else {
+  app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+  app.whenReady().then(() => {
+    store.init(app.getPath('userData'));
+    buildMenu();
+    createWindow();
+  });
+  app.on('before-quit', () => { pauseAllTests(); store.flushAll(); });
+  app.on('window-all-closed', () => { pauseAllTests(); store.flushAll(); app.quit(); });
+}

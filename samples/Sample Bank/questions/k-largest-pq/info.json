@@ -1,0 +1,15 @@
+{
+  "title": "K largest values",
+  "topic": "Priority Queues",
+  "type": "code",
+  "language": "java",
+  "points": 10,
+  "gradedFiles": ["Solution.java"],
+  "fileOrder": ["Solution.java", "Main.java"],
+  "fileNotes": {
+    "Main.java": "You may use the following main method to test your code, but it will not be graded. Anything printed will show up under **Printed output** when you press Run."
+  },
+  "main": "Main",
+  "timeout": 10,
+  "hint": "Use a priority queue."
+}

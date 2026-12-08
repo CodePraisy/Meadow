@@ -1,0 +1,14 @@
+{
+  "title": "FizzBuzz (input/output tests)",
+  "topic": "Basics",
+  "type": "code",
+  "language": "java",
+  "points": 4,
+  "main": "Main",
+  "prompt": "Read an integer $n$ from standard input and print the numbers $1$ to $n$, one per line — but print `Fizz` for multiples of 3, `Buzz` for multiples of 5, and `FizzBuzz` for multiples of both.\n\nThis question is graded by comparing your program's output to the expected output. Click **stdin** next to Run to type test input.",
+  "tests": [
+    { "name": "n = 5", "points": 1, "input": "5", "expected": "1\n2\nFizz\n4\nBuzz" },
+    { "name": "n = 15", "points": 2, "input": "15", "expected": "1\n2\nFizz\n4\nBuzz\nFizz\n7\n8\nFizz\nBuzz\n11\nFizz\n13\n14\nFizzBuzz" },
+    { "name": "n = 1 (hidden)", "points": 1, "input": "1", "expected": "1", "hidden": true }
+  ]
+}

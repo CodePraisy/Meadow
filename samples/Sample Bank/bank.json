@@ -1,0 +1,10 @@
+{
+  "title": "Sample Bank — Data Structures",
+  "description": "A tour of every question type: multiple choice, select-all, type-in (text and numbers), auto-graded coding in Java, Python and JavaScript, and a written question that is only saved.",
+  "timeLimitMinutes": 50,
+  "sections": [
+    { "title": "Warm-up", "questions": ["heap-insert-mcq", "min-heap-checkbox", "bst-height-numeric", "number-bases-blanks"] },
+    { "title": "Coding", "questions": ["k-largest-pq", "reverse-words-python", "fizzbuzz-io", "sum-array-js"] },
+    { "title": "Written (save only)", "questions": ["explain-hashing"] }
+  ]
+}

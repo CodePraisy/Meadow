@@ -1,0 +1,1591 @@
+'use strict';
+/* global meadow, monaco, renderMarkdown */
+
+// ---------------------------------------------------------------- helpers
+function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  if (props) {
+    for (const [k, v] of Object.entries(props)) {
+      if (v === null || v === undefined || v === false) continue;
+      if (k === 'class') el.className = v;
+      else if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
+      else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2).toLowerCase(), v);
+      else if (k === 'dataset') Object.assign(el.dataset, v);
+      else if (typeof v === 'boolean' || k === 'value') el[k] = v;
+      else el.setAttribute(k, v);
+    }
+  }
+  for (const c of kids.flat(Infinity)) {
+    if (c === null || c === undefined || c === false) continue;
+    el.append(c instanceof Node ? c : String(c));
+  }
+  return el;
+}
+const $ = sel => document.querySelector(sel);
+const view = $('#view');
+const fmt = n => (Math.round(n * 100) / 100).toString();
+const pct = s => `${Math.round((s || 0) * 100)}%`;
+const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+const LANG_BY_EXT = { java: 'java', py: 'python', js: 'javascript', mjs: 'javascript', c: 'c', h: 'c', cpp: 'cpp', cc: 'cpp', hpp: 'cpp', json: 'json', md: 'markdown', txt: 'plaintext', csv: 'plaintext', html: 'html', css: 'css', sql: 'sql', xml: 'xml' };
+const langOf = name => LANG_BY_EXT[(name.split('.').pop() || '').toLowerCase()] || 'plaintext';
+
+function toast(msg, isError) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.className = 'toast' + (isError ? ' error' : '');
+  t.hidden = false;
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => { t.hidden = true; }, isError ? 6000 : 2600);
+}
+
+async function safely(fn) {
+  try { return await fn(); } catch (e) { toast(e.message || String(e), true); console.error(e); return undefined; }
+}
+
+function debounce(fn, ms) {
+  let t;
+  return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); };
+}
+
+function timeAgo(iso) {
+  const d = new Date(iso);
+  return d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+
+function scoreBadge(score, graded = true) {
+  if (!graded) return h('span', { class: 'badge badge-secondary' }, 'saved, not graded');
+  const cls = score >= 0.9999 ? 'badge-success' : score > 0 ? 'badge-warning' : 'badge-danger';
+  return h('span', { class: `badge ${cls}` }, pct(score));
+}
+
+// ---------------------------------------------------------------- monaco
+let monacoPromise = null;
+function loadMonaco() {
+  if (!monacoPromise) {
+    monacoPromise = new Promise((resolve, reject) => {
+      window.require.config({ paths: { vs: '../node_modules/monaco-editor/min/vs' } });
+      window.require(['vs/editor/editor.main'], () => resolve(window.monaco), reject);
+    });
+  }
+  return monacoPromise;
+}
+loadMonaco();
+
+async function colorizeCodeBlocks(root) {
+  const blocks = root.querySelectorAll('pre[data-lang]');
+  if (!blocks.length) return;
+  const m = await loadMonaco();
+  for (const pre of blocks) {
+    const lang = { py: 'python', js: 'javascript', 'c++': 'cpp', sh: 'shell' }[pre.dataset.lang] || pre.dataset.lang;
+    if (!lang) continue;
+    try {
+      const html = await m.editor.colorize(pre.textContent, lang, { tabSize: 4 });
+      pre.innerHTML = `<code>${html}</code>`;
+    } catch { /* unknown language */ }
+  }
+}
+
+function md(text, baseUrl) {
+  const el = renderMarkdown(text, baseUrl);
+  colorizeCodeBlocks(el);
+  el.addEventListener('click', e => {
+    const a = e.target.closest('a');
+    if (!a) return;
+    e.preventDefault();
+    const raw = a.getAttribute('href') || '';
+    if (raw.startsWith('#')) {
+      const t = document.getElementById(decodeURIComponent(raw.slice(1)));
+      if (t) t.scrollIntoView({ behavior: 'smooth' });
+      return;
+    }
+    if (a.dataset.local) {
+      const p = decodeURIComponent(new URL(a.dataset.local).pathname).replace(/^\/([A-Za-z]:)/, '$1');
+      if (/\.(md|markdown|txt|pdf|png|jpe?g|gif|svg|java|py|js)$/i.test(p)) openDrawer(p);
+      else meadow.openPath(p);
+    } else if (/^https?:/i.test(a.href)) meadow.openExternal(a.href);
+  });
+  return el;
+}
+
+// ---------------------------------------------------------------- state
+const state = {
+  bank: null,
+  view: 'home',
+  qid: null,
+  qv: null,          // question view from main process
+  editors: [],       // { name, editor, starter }
+  notes: [],
+  drawerOpen: false,
+  drawerNote: null,
+  hintShown: false,
+  settings: { editorFontSize: 14 }
+};
+
+function disposeEditors() {
+  for (const e of state.editors) { try { e.editor.getModel()?.dispose(); e.editor.dispose(); } catch { /* ignore */ } }
+  state.editors = [];
+}
+
+// ---------------------------------------------------------------- modes
+const modeOf = () => (state.bank && state.bank.modeInfo) || { mode: 'practice', showScores: true, autoExplain: true, testFinished: false };
+const isLocked = () => modeOf().mode === 'test' && !modeOf().testFinished;
+const testNotStarted = () => modeOf().mode === 'test' && !modeOf().attempt;
+const isTestOver = () => modeOf().mode === 'test' && modeOf().testFinished;
+const scoresVisible = () => (modeOf().mode === 'test' ? modeOf().testFinished : modeOf().showScores);
+
+// Tell the main process whether you are in the test right now (its clock pauses when you leave).
+let presenceKey = '';
+function reportPresence() {
+  if (!state.bank) return;
+  const m = modeOf();
+  const here = m.mode === 'test' && !!m.openTest && (state.view === 'overview' || state.view === 'question');
+  const key = `${state.bank.id}|${here}|${m.openTest ? m.openTest.n : 0}`;
+  if (key === presenceKey) return;
+  presenceKey = key;
+  const id = state.bank.id;
+  meadow.testPresence(id, here).then(mi => {
+    if (mi && state.bank && state.bank.id === id) { state.bank.modeInfo = mi; startTimerIfRunning(); }
+  }).catch(() => {});
+}
+window.addEventListener('beforeunload', () => { if (state.bank) meadow.testPresence(state.bank.id, false).catch(() => {}); });
+
+function setActiveNav() {
+  const locked = isLocked();
+  if (locked && state.drawerOpen) toggleDrawer(false);
+  $('#navOverview').hidden = !state.bank;
+  $('#navNotes').hidden = !state.bank || locked;
+  $('#navDrawer').hidden = !state.bank || state.view !== 'question' || locked;
+  $('#navOverview').classList.toggle('active', state.view === 'overview');
+  $('#navNotes').classList.toggle('active', state.view === 'notes');
+  $('#navDrawer').classList.toggle('active', state.drawerOpen);
+  $('#navDrawer').replaceChildren(icon('panel'), state.drawerOpen ? 'Hide notes' : 'Notes panel');
+  const crumb = $('#crumb');
+  crumb.innerHTML = '';
+  if (state.bank) {
+    crumb.append(h('b', null, state.bank.title));
+    if (state.view === 'question' && state.qv) crumb.append(`  ›  Question ${state.qv.question.index + 1}`);
+    if (state.view === 'notes') crumb.append('  ›  Notes');
+    const m = modeOf();
+    const an = m.attempt && m.attemptCount > 1 ? ` · attempt ${m.attempt.n}` : '';
+    reportPresence();
+    crumb.append(' ', h('span', { class: `mode-pill ${m.mode}` }, m.mode === 'test' ? (!m.attempt ? 'Test · not started' : m.testFinished ? `Test · review${an}` : `Test${m.attempt.n > 1 ? ` · attempt ${m.attempt.n}` : ''}`) : `Practice${an}`));
+  }
+  startTimerIfRunning();
+}
+
+async function setBank(b) {
+  if (!b) return;
+  state.bank = b;
+  state.notes = await safely(() => meadow.listNotes(b.id)) || [];
+  if (state.drawerOpen) fillDrawerSelect();
+  startTimerIfRunning();
+  showOverview();
+}
+
+async function refreshSummary() {
+  if (!state.bank) return;
+  const b = await safely(() => meadow.bankSummary(state.bank.id));
+  if (b) state.bank = b;
+}
+
+// ---------------------------------------------------------------- commands
+async function command(cmd, arg) {
+  closeMenus();
+  switch (cmd) {
+    case 'open-folder': return setBank(await safely(() => meadow.pickBank('folder')));
+    case 'open-file': return setBank(await safely(() => meadow.pickBank('file')));
+    case 'open-sample': return setBank(await safely(() => meadow.loadSample()));
+    case 'open-path': return setBank(await safely(() => meadow.loadBank(arg)));
+    case 'new-bank': return setBank(await safely(() => meadow.newBank()));
+    case 'reload-bank': {
+      if (!state.bank) return;
+      const b = await safely(() => meadow.reloadBank(state.bank.id));
+      if (!b) return;
+      state.bank = b;
+      state.notes = await safely(() => meadow.listNotes(b.id)) || [];
+      toast('Bank reloaded from disk');
+      if (state.view === 'question' && b.questions.some(q => q.id === state.qid)) return showQuestion(state.qid);
+      if (state.view === 'notes') return showNotes();
+      return showOverview();
+    }
+    case 'show-bank': if (state.bank) meadow.showInFolder(state.bank.path); return;
+    case 'overview': return state.bank ? showOverview() : showHome();
+    case 'notes': return state.bank ? showNotes() : null;
+    case 'toggle-drawer': return toggleDrawer();
+    case 'prev': if (state.view === 'question' && state.qv?.position.prev) showQuestion(state.qv.position.prev); return;
+    case 'next': if (state.view === 'question' && state.qv?.position.next) showQuestion(state.qv.position.next); return;
+    case 'guide': return showGuide(arg);
+    case 'tools': return showTools();
+    case 'shortcuts': return showShortcuts();
+    case 'settings': return showSettings();
+    case 'export': return doExport();
+    case 'toggle-theme': return toggleTheme();
+    case 'symbols': return toggleSymbols();
+    case 'about': return showAbout();
+    case 'app-folder': return meadow.openAppFolder();
+    case 'zoom-in': case 'zoom-out': case 'zoom-reset': case 'fullscreen': case 'devtools':
+      return meadow.winAction(cmd);
+    case 'reload-window': return meadow.winAction('reload');
+    case 'test-expired': {
+      if (!state.bank || state.bank.id !== arg) return;
+      await refreshSummary();
+      toast("Time's up! Your saved answers were submitted and graded.", true);
+      if (state.view === 'question' && state.qid) return showQuestion(state.qid);
+      if (state.view === 'overview') return showOverview();
+      return setActiveNav();
+    }
+    default: return null;
+  }
+}
+meadow.onMenu(command);
+
+document.addEventListener('click', e => {
+  const nav = e.target.closest('[data-nav]');
+  if (nav) {
+    e.preventDefault();
+    const n = nav.dataset.nav;
+    if (n === 'home') showHome();
+    else if (n === 'overview') command('overview');
+    else if (n === 'notes') command('notes');
+  }
+  const cmd = e.target.closest('[data-cmd]');
+  if (cmd) command(cmd.dataset.cmd);
+});
+
+// "Open bank" menu: open / new / sample, plus recent banks
+async function buildOpenMenu() {
+  const recent = await safely(() => meadow.recentBanks()) || [];
+  return menuEl([
+    { label: 'Open bank folder…', icon: 'folder', kbd: 'Ctrl+O', run: () => command('open-folder') },
+    { label: 'Open bank file (.json)…', icon: 'file', kbd: 'Ctrl+Shift+O', run: () => command('open-file') },
+    { label: 'New bank from template…', icon: 'plus', run: () => command('new-bank') },
+    { label: 'Open sample bank', icon: 'flask', run: () => command('open-sample') },
+    '-',
+    { header: 'Recent' },
+    ...(recent.length
+      ? recent.slice(0, 8).map(r => ({ label: r.title, sub: r.path, checked: !!(state.bank && state.bank.path === r.path), run: () => command('open-path', r.path) }))
+      : [{ label: 'No recent banks yet', disabled: true }])
+  ], 'menu-wide');
+}
+// "☰" menu: everything the old Windows menu bar had
+function buildMoreMenu() {
+  const b = state.bank;
+  const locked = isLocked();
+  const dark = effectiveTheme() === 'dark';
+  return menuEl([
+    b ? { header: 'This bank' } : null,
+    b ? { label: 'Assessment overview', icon: 'home', kbd: 'Ctrl+Home', run: () => command('overview') } : null,
+    b && !locked ? { label: 'Notes', icon: 'notes', kbd: 'Ctrl+Shift+N', run: () => command('notes') } : null,
+    b && !locked ? { label: state.drawerOpen ? 'Hide notes side panel' : 'Notes side panel', icon: 'panel', kbd: 'Ctrl+B', run: () => command('toggle-drawer') } : null,
+    b ? { label: 'Reload bank from disk', icon: 'reload', kbd: 'F5', run: () => command('reload-bank') } : null,
+    b ? { label: 'Export results…', icon: 'download', kbd: 'Ctrl+E', run: () => command('export') } : null,
+    b ? { label: 'Show bank in Explorer', icon: 'external', run: () => command('show-bank') } : null,
+    '-',
+    { header: 'View' },
+    { label: 'Symbols panel', icon: 'sigma', kbd: 'Ctrl+M', run: () => command('symbols') },
+    { label: dark ? 'Light mode' : 'Dark mode', icon: dark ? 'sun' : 'moon', kbd: 'Ctrl+Shift+L', run: () => command('toggle-theme') },
+    { label: 'Zoom in', icon: 'zoomIn', kbd: 'Ctrl+=', run: () => command('zoom-in') },
+    { label: 'Zoom out', icon: 'zoomOut', kbd: 'Ctrl+-', run: () => command('zoom-out') },
+    { label: 'Actual size', kbd: 'Ctrl+0', run: () => command('zoom-reset') },
+    { label: 'Full screen', icon: 'expand', kbd: 'F11', run: () => command('fullscreen') },
+    '-',
+    { header: 'Help' },
+    { label: 'How to make questions', icon: 'book', kbd: 'F1', run: () => command('guide', 'howto') },
+    { label: 'Question format reference', icon: 'file', kbd: 'Shift+F1', run: () => command('guide', 'format') },
+    { label: 'Keyboard shortcuts', icon: 'keyboard', run: () => command('shortcuts') },
+    { label: 'Compilers & runtimes', icon: 'code', run: () => command('tools') },
+    { label: 'Open Meadow folder', icon: 'folder', run: () => command('app-folder') },
+    { label: 'About Meadow', icon: 'info', run: () => command('about') },
+    '-',
+    { label: 'Settings', icon: 'sliders', kbd: 'Ctrl+,', run: () => command('settings') },
+    { label: 'Developer tools', icon: 'terminal', kbd: 'Ctrl+Shift+I', run: () => command('devtools') },
+    { label: 'Reload window', icon: 'reload', kbd: 'Ctrl+Shift+R', run: () => command('reload-window') }
+  ], 'menu-wide');
+}
+$('#navOpen').addEventListener('click', () => toggleMenu($('#navOpen'), buildOpenMenu, { align: 'right' }));
+$('#navMore').addEventListener('click', () => toggleMenu($('#navMore'), buildMoreMenu, { align: 'right' }));
+$('#navDrawer').addEventListener('click', () => toggleDrawer());
+
+// App-wide shortcuts (these used to live in the Windows menu bar).
+const SHORTCUTS = [
+  // [ctrl, shift, alt, key, command, arg, worksInTextBoxes]
+  [1, 0, 0, 'o', 'open-folder', null, true],
+  [1, 1, 0, 'o', 'open-file', null, true],
+  [0, 0, 0, 'F5', 'reload-bank', null, true],
+  [1, 0, 0, 'e', 'export', null, true],
+  [1, 0, 0, ',', 'settings', null, true],
+  [1, 0, 0, 'Home', 'overview', null, false],
+  [1, 1, 0, 'n', 'notes', null, true],
+  [1, 0, 0, 'b', 'toggle-drawer', null, true],
+  [0, 0, 1, 'ArrowLeft', 'prev', null, true],
+  [0, 0, 1, 'ArrowRight', 'next', null, true],
+  [1, 1, 0, 'l', 'toggle-theme', null, true],
+  [0, 0, 0, 'F1', 'guide', 'howto', true],
+  [0, 1, 0, 'F1', 'guide', 'format', true],
+  [1, 0, 0, '=', 'zoom-in', null, true],
+  [1, 1, 0, '+', 'zoom-in', null, true],
+  [1, 0, 0, '+', 'zoom-in', null, true],
+  [1, 0, 0, '-', 'zoom-out', null, true],
+  [1, 0, 0, '0', 'zoom-reset', null, true],
+  [0, 0, 0, 'F11', 'fullscreen', null, true],
+  [1, 1, 0, 'i', 'devtools', null, true],
+  [0, 0, 0, 'F12', 'devtools', null, true],
+  [1, 1, 0, 'r', 'reload-window', null, true]
+];
+document.addEventListener('keydown', e => {
+  if (e.defaultPrevented) return;
+  if (document.querySelector('.modal-back') && !['F11', 'F12'].includes(e.key) && !(e.ctrlKey && e.shiftKey && 'ir'.includes(e.key.toLowerCase()))) return;
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  const inText = e.target.closest && e.target.closest('input, textarea, [contenteditable], .monaco-editor');
+  for (const [c, sh, al, key, cmd, arg, inTextOk] of SHORTCUTS) {
+    if (!!c !== (e.ctrlKey || e.metaKey) || !!sh !== e.shiftKey || !!al !== e.altKey || key !== k) continue;
+    if (inText && !inTextOk) return;
+    e.preventDefault();
+    if (e.repeat && !cmd.startsWith('zoom')) return;
+    command(cmd, arg);
+    return;
+  }
+});
+
+document.addEventListener('keydown', e => {
+  if (state.view !== 'question') return;
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); doSubmit(state.qv.question.mode === 'grade'); }
+  else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); doSubmit(false); }
+  else if ((e.ctrlKey || e.metaKey) && e.key === "'") { e.preventDefault(); doRun(); }
+});
+
+// ---------------------------------------------------------------- home
+async function showHome() {
+  disposeEditors();
+  state.view = 'home';
+  setActiveNav();
+  const recent = await safely(() => meadow.recentBanks()) || [];
+  const tile = (ic, tone, title, sub, cmd) => h('button', { class: 'tile', onclick: () => command(cmd) },
+    h('div', { class: `ti ${tone}` }, icon(ic)), h('b', null, title), h('span', null, sub));
+  view.innerHTML = '';
+  view.append(h('div', { class: 'hero' },
+    h('div', { class: 'hero-head' },
+      h('img', { class: 'hero-logo', src: 'logo.svg', alt: '' }),
+      h('div', null,
+        h('h1', null, 'Meadow'),
+        h('p', { class: 'lead' }, 'Practice with your own question banks: multiple choice, fill-in-the-blank, math and auto-graded coding questions, with your notes side by side.'))),
+    h('div', { class: 'tiles' },
+      tile('folder', 'blue', 'Open bank folder', 'A folder with bank.json and questions/', 'open-folder'),
+      tile('file', 'green', 'Open bank file', 'One .json file with every question inline', 'open-file'),
+      tile('plus', 'violet', 'New bank', 'Start from the template and edit the files', 'new-bank'),
+      tile('flask', 'amber', 'Sample bank', 'Try every question type', 'open-sample')
+    ),
+    h('div', { class: 'card' },
+      h('div', { class: 'card-header' }, h('span', { class: 'grow' }, 'Recent banks'), recent.length ? h('span', { class: 'muted small' }, `${recent.length}`) : null),
+      recent.length
+        ? h('ul', { class: 'recent-list' }, recent.map(r => h('li', { onclick: () => command('open-path', r.path) },
+          h('div', { class: 'recent-ico' }, icon(/\.json$/i.test(r.path) ? 'file' : 'folder')),
+          h('div', { class: 'grow' }, h('div', { class: 'rt' }, r.title), h('div', { class: 'rp' }, r.path)),
+          h('button', { class: 'btn btn-outline btn-sm', onclick: e => { e.stopPropagation(); command('open-path', r.path); } }, 'Open'),
+          h('button', { class: 'icon-btn ghost', title: 'Remove from this list (the bank is not deleted)', onclick: async e => { e.stopPropagation(); await meadow.forgetRecent(r.path); showHome(); } }, icon('close'))
+        )))
+        : h('div', { class: 'card-body muted' }, 'No banks opened yet. Open a folder or file above, or try the sample bank.')
+    ),
+    h('p', { class: 'muted small' }, 'New to the format? Press ', h('kbd', null, 'F1'), ' or ', h('button', { class: 'btn-link', 'data-cmd': 'guide' }, 'open the how-to guide'), '.')
+  ));
+}
+
+// ---------------------------------------------------------------- overview
+function statusCell(sum) {
+  if (!sum || sum.status === 'unanswered') return h('span', { class: 'muted' }, '—');
+  if (sum.status === 'graded') return scoreBadge(sum.best);
+  if (sum.status === 'saved') return h('span', { class: 'badge badge-info' }, 'saved');
+  return h('span', { class: 'badge badge-secondary' }, 'in progress');
+}
+
+async function changeMode(patch) {
+  const b = await safely(() => meadow.setMode(state.bank.id, patch));
+  if (!b) return;
+  state.bank = b;
+  if (patch.mode === 'test') toast(isLocked() ? 'Test mode: no hints, notes, answers or AI. Scores appear when you finish.' : 'Test mode (finished test: reviewing)');
+  if (patch.mode === 'practice') toast('Practice mode');
+  showOverview();
+}
+
+function buildModeCard(b) {
+  const m = modeOf();
+  const ai = b.ai || {};
+  const seg = h('div', { class: 'segmented' },
+    h('button', { class: m.mode === 'practice' ? 'on' : '', onclick: () => {
+      if (m.mode === 'practice') return;
+      if (m.openTest) toast(`Test attempt ${m.openTest.n} is paused. Its clock stops until you come back to Test mode.`);
+      changeMode({ mode: 'practice' });
+    } }, icon('book'), 'Practice'),
+    h('button', { class: m.mode === 'test' ? 'on' : '', onclick: () => m.mode !== 'test' && changeMode({ mode: 'test' }) }, icon('clock'), 'Test'));
+  let body;
+  if (m.mode === 'practice') {
+    const cb = (label, key, title) => {
+      const input = h('input', { type: 'checkbox', checked: !!m[key] });
+      input.addEventListener('change', () => changeMode({ [key]: input.checked }));
+      return h('label', { class: 'check', title }, input, ' ', label);
+    };
+    body = h('div', { class: 'mode-body' },
+      h('div', { class: 'muted small' }, 'Hints, notes, correct answers and the AI tutor are available. Practice and test answers are kept separately.'),
+      h('div', { class: 'mode-opts' },
+        cb('Show my scores', 'showScores', 'Turn off to practise without seeing grades'),
+        cb('AI explains wrong answers automatically', 'autoExplain', 'After a wrong Save & Grade, ask ChatGPT why'),
+        ai.hasKey
+          ? h('span', { class: 'ai-chip ok', title: 'Change in Settings' }, icon('sparkle'), `ChatGPT connected · ${ai.model}`)
+          : h('button', { class: 'ai-chip', onclick: showSettings }, icon('sparkle'), 'Add a ChatGPT key to turn on the AI tutor')));
+  } else if (!m.attempt) {
+    body = h('div', { class: 'mode-body' },
+      h('div', null, h('b', null, 'Ready to start. '), h('span', { class: 'muted' }, 'No hints, notes, correct answers or AI during the test. Answers are only saved; everything is graded when you finish or when the time runs out.')),
+      buildStartTest(b, 1));
+  } else if (!m.testFinished) {
+    const a = m.attempt;
+    body = h('div', { class: 'mode-body' },
+      h('div', null, h('b', null, `Attempt ${a.n} in progress. `), h('span', { class: 'muted' }, 'No hints, notes, correct answers or AI. Each question has a Save answer button; your last saved answer is graded when you finish.')),
+      h('div', { class: 'mode-opts' },
+        h('button', { class: 'btn btn-primary', onclick: doFinishTest }, icon('check'), 'Finish test & see results'),
+        h('span', { class: 'muted small' }, `Started ${timeAgo(a.startedAt)}`),
+        m.openTest ? h('span', { class: 'time-left' }, clockText(m.openTest.clock)) : null,
+        a.timeLimitMin ? null : h('span', { class: 'muted small' }, 'No time limit'),
+        h('span', { class: 'muted small' }, 'The clock pauses whenever you leave the test.')));
+  } else {
+    const a = m.attempt;
+    const latest = (b.attempts?.list || []).slice(-1)[0];
+    body = h('div', { class: 'mode-body' },
+      h('div', null, h('b', null, `Attempt ${a.n} finished${a.finishedBy === 'time' ? " (time ran out)" : ''}. `), h('span', { class: 'muted' }, `Graded ${a.finishedAt ? timeAgo(a.finishedAt) : ''}${a.timeLimitMin ? ` · ${a.timeLimitMin}-minute limit` : ''}. Review your answers: correct answers are shown, and the AI tutor can explain mistakes.`)),
+      h('div', { class: 'mode-opts' },
+        ai.hasKey ? h('span', { class: 'ai-chip ok' }, icon('sparkle'), `ChatGPT connected · ${ai.model}`) : h('button', { class: 'ai-chip', onclick: showSettings }, icon('sparkle'), 'Add a ChatGPT key for explanations')),
+      latest && latest.finished ? buildStartTest(b, latest.n + 1) : null);
+  }
+  return h('div', { class: `card mode-card ${m.mode}` }, h('div', { class: 'card-body' }, h('div', { class: 'mode-row' }, h('span', { class: 'mode-label' }, 'Mode'), seg), body));
+}
+
+// Time limit picker + start button for a new test attempt.
+function buildStartTest(b, n) {
+  const m = modeOf();
+  // remember the last choice; the bank's own timeLimitMinutes is the first suggestion
+  const lastWasNone = m.attemptCount > 0 && m.defaultTimeLimit === null;
+  const def = m.defaultTimeLimit ?? b.timeLimitMinutes ?? null;
+  const input = h('input', { type: 'number', class: 'text-input time-input', min: 1, max: 1440, step: 1, placeholder: 'none', value: def ?? '' });
+  const none = h('input', { type: 'checkbox', checked: lastWasNone || def === null });
+  const sync = () => { input.disabled = none.checked; };
+  none.addEventListener('change', sync); sync();
+  const chips = [15, 30, 50, 60, 75, 90, 120].map(v => h('button', { class: 'chip', onclick: () => { none.checked = false; sync(); input.value = v; } }, `${v}`));
+  const start = h('button', { class: 'btn btn-primary' }, icon('play'), `Start attempt ${n}`);
+  start.onclick = async () => {
+    const lim = none.checked || input.value === '' ? null : Number(input.value);
+    if (lim !== null && !(lim > 0)) return toast('Enter a time limit in minutes, or tick "No time limit".', true);
+    const go = await askConfirm({
+      title: `Start test attempt ${n}?`, iconName: 'clock', ok: 'Start test',
+      message: lim ? `You have ${lim} minute${lim === 1 ? '' : 's'}. The clock runs while you are in the test and pauses when you leave it or close Meadow.` : 'There is no time limit. Meadow still records how long you take.',
+      detail: lim ? 'When the time runs out, your saved answers are graded automatically. No hints, notes, answers or AI during the test.' : 'No hints, notes, answers or AI during the test.'
+    });
+    if (!go) return;
+    start.disabled = true;
+    const r = await safely(() => meadow.newAttempt(b.id, { timeLimitMin: lim }));
+    if (!r) { start.disabled = false; return; }
+    state.bank = r;
+    toast(lim ? `Attempt ${n} started: ${lim} minutes. Good luck!` : `Attempt ${n} started. Good luck!`);
+    const first = r.questions[0];
+    if (first) showQuestion(first.id); else showOverview();
+  };
+  return h('div', { class: 'start-test' },
+    h('div', { class: 'start-row' },
+      h('b', null, 'Time limit'), input, h('span', { class: 'muted' }, 'minutes'),
+      h('label', { class: 'check' }, none, ' No time limit')),
+    h('div', { class: 'start-row chips' }, h('span', { class: 'muted small' }, 'Quick pick:'), chips),
+    h('div', { class: 'start-row' }, start));
+}
+
+function buildAttemptsCard(b) {
+  const at = b.attempts;
+  if (!at) return null;
+  const m = modeOf();
+  const isTest = at.mode === 'test';
+  const open = isTest && m.openTest;
+  const newPractice = !isTest ? h('button', { class: 'btn btn-outline btn-sm', onclick: async () => {
+    if (!await askConfirm({ title: `Start practice attempt ${at.list.length + 1}?`, message: `You start with blank answers. Attempt ${at.current} is kept, and you can switch back to it any time.`, ok: 'Start attempt' })) return;
+    const r = await safely(() => meadow.newAttempt(b.id, {}));
+    if (r) { state.bank = r; toast(`Practice attempt ${r.modeInfo.attempt.n} started`); showOverview(); }
+  } }, icon('plus'), 'New practice attempt') : null;
+  if (!at.list.length) return null;
+  if (!isTest && at.list.length === 1) {
+    return h('div', { class: 'attempts-line muted small' }, 'Practice attempt 1. ', newPractice, h('span', null, ' to start over with blank answers (this one is kept).'));
+  }
+  const rows = at.list.slice().reverse().map(a => {
+    const cur = a.n === at.current;
+    const dur = a.usedMs != null && a.finished ? Math.round(a.usedMs / 60000) : a.finishedAt ? Math.round((Date.parse(a.finishedAt) - Date.parse(a.startedAt)) / 60000) : null;
+    const score = a.earned === null ? h('span', { class: 'muted' }, isTest && !a.finished ? 'in progress' : '—')
+      : (isTest || m.showScores) ? h('span', null, `${fmt(a.earned)}/${fmt(a.max)}  `, scoreBadge(a.max ? a.earned / a.max : 0)) : h('span', { class: 'muted' }, 'hidden');
+    return h('tr', { class: cur ? 'current' : '' },
+      h('td', null, h('b', null, `#${a.n}`), cur ? h('span', { class: 'badge badge-info', style: { marginLeft: '8px' } }, 'viewing') : null),
+      h('td', { class: 'muted small' }, a.startedAt ? timeAgo(a.startedAt) : '—'),
+      isTest ? h('td', { class: 'muted small' }, a.timeLimitMin ? `${a.timeLimitMin} min limit` : 'no limit',
+        dur !== null ? ` · took ${dur} min` : '', a.finishedBy === 'time' ? ' · time ran out' : '') : h('td', { class: 'muted small' }, `${a.answered} answered`),
+      h('td', null, score),
+      h('td', { class: 'right' }, cur ? null : h('button', { class: 'btn btn-outline btn-sm', disabled: !!(open && open.n !== a.n), title: open ? 'Finish the attempt in progress first' : '', onclick: async () => {
+        const r = await safely(() => meadow.selectAttempt(b.id, a.n));
+        if (r) { state.bank = r; showOverview(); }
+      } }, isTest ? 'Review' : 'Open')));
+  });
+  return h('div', { class: 'card attempts-card' },
+    h('div', { class: 'card-header' }, h('span', { class: 'grow' }, isTest ? 'Test attempts' : 'Practice attempts'), newPractice),
+    h('table', { class: 'qtable' },
+      h('thead', null, h('tr', null, h('th', null, 'Attempt'), h('th', null, 'Started'), h('th', null, isTest ? 'Time' : 'Progress'), h('th', null, 'Score'), h('th', null, ''))),
+      h('tbody', null, rows)));
+}
+
+function clockElapsed(c) { return c.usedMs + (c.runningSince ? Math.max(0, Date.now() - Date.parse(c.runningSince)) : 0); }
+function clockLeft(c) { return c.limitMs == null ? null : c.limitMs - clockElapsed(c); }
+function fmtDur(ms) {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  const hh = Math.floor(s / 3600), mm = Math.floor((s % 3600) / 60), ss = s % 60;
+  return `${hh ? `${hh}:${String(mm).padStart(2, '0')}` : mm}:${String(ss).padStart(2, '0')}`;
+}
+function clockText(c) {
+  const icon = c.running ? '⏱' : '⏸';
+  if (c.limitMs == null) return `${icon} ${fmtDur(clockElapsed(c))} used${c.running ? '' : ' · paused'}`;
+  const left = clockLeft(c);
+  if (left <= 0) return "⏱ Time's up";
+  return `${icon} ${fmtDur(left)} left${c.running ? '' : ' · paused'}`;
+}
+
+async function doFinishTest() {
+  const btn = document.activeElement;
+  const ok = await askConfirm({
+    title: 'Finish the test now?', iconName: 'check', ok: 'Finish and grade', cancel: 'Keep working',
+    message: "Your last saved answer for each question is graded, and you won't be able to change it.",
+    detail: 'Questions you never saved score 0.'
+  });
+  if (!ok) return;
+  if (btn && btn.tagName === 'BUTTON' && btn.isConnected) { btn.disabled = true; btn.textContent = 'Grading…'; }
+  const r = await safely(() => meadow.finishTest(state.bank.id));
+  if (r) { state.bank = r; toast('Test graded'); }
+  showOverview();
+}
+
+async function doExport() {
+  if (!state.bank) return toast('Open a bank first.');
+  const p = await safely(() => meadow.exportResults(state.bank.id));
+  if (p) { toast(`Exported to ${p}`); meadow.showInFolder(p); }
+}
+
+async function showSettings() {
+  let st = await safely(() => meadow.aiStatus());
+  if (!st) return;
+  const content = h('div', { class: 'settings' });
+  const render = (msg, isErr) => {
+    content.innerHTML = '';
+    const keyInput = h('input', { type: 'password', class: 'text-input', placeholder: st.hasKey ? 'Paste a new key to replace the saved one' : 'sk-…', autocomplete: 'off', spellcheck: false });
+    const modelInput = h('input', { type: 'text', class: 'text-input', value: st.model, spellcheck: false });
+    const status = h('div', { class: 'settings-status' + (isErr ? ' err' : '') }, msg || '');
+    const busy = async (btn, fn) => { btn.disabled = true; const t = btn.textContent; btn.textContent = '…'; try { await fn(); } finally { if (btn.isConnected) { btn.disabled = false; btn.textContent = t; } } };
+    const saveBtn = h('button', { class: 'btn btn-primary' }, 'Save key');
+    saveBtn.onclick = () => busy(saveBtn, async () => {
+      try { const v = keyInput.value; keyInput.value = ''; st = await meadow.aiSetKey(v); render('Key saved (encrypted with Windows).'); refreshAfterSettings(); } catch (e) { render(e.message, true); }
+    });
+    const testBtn = h('button', { class: 'btn btn-outline' }, 'Test connection');
+    testBtn.onclick = () => busy(testBtn, async () => {
+      try { const r = await meadow.aiTest(); render(`✓ ${r.model} replied: "${r.reply.slice(0, 120)}"`); } catch (e) { render(e.message, true); }
+    });
+    const removeBtn = h('button', { class: 'btn btn-danger-outline' }, 'Remove key');
+    removeBtn.onclick = async () => {
+      if (!await askConfirm({ title: 'Remove the API key?', message: 'The saved key is deleted from this computer. The AI tutor stops working until you add a key again.', ok: 'Remove key', danger: true })) return;
+      st = await meadow.aiClearKey(); render('Key removed.'); refreshAfterSettings();
+    };
+    const modelBtn = h('button', { class: 'btn btn-outline' }, 'Save model');
+    modelBtn.onclick = async () => { st = await meadow.aiSetModel(modelInput.value); render(`Model set to ${st.model}.`); refreshAfterSettings(); };
+    keyInput.addEventListener('keydown', e => { if (e.key === 'Enter') saveBtn.click(); });
+
+    const themeSel = h('select', null,
+      ['system', 'light', 'dark'].map(t => h('option', { value: t, selected: (state.settings.theme || 'system') === t }, t[0].toUpperCase() + t.slice(1))));
+    themeSel.onchange = async () => { state.settings.theme = themeSel.value; applyTheme(); await safely(() => meadow.setSettings({ theme: themeSel.value })); };
+
+    content.append(...[
+      h('h3', null, icon('sparkle'), 'ChatGPT tutor (OpenAI API key)'),
+      h('p', { class: 'muted small' }, 'In Practice mode (and when reviewing a finished test), the tutor explains why an answer is wrong and why the right answer is right, and answers follow-up questions. Its explanations are saved with your submissions and included when you export.'),
+      h('div', { class: 'settings-row' }, h('b', null, 'Status'),
+        st.hasKey ? h('span', null, '✓ Key saved. It stays hidden: encrypted by Windows and never shown in the app.') : h('span', { class: 'muted' }, 'No key saved')),
+      !st.encryptionAvailable ? h('div', { class: 'alert alert-warning' }, "Windows encryption isn't available, so a key can't be saved safely on this computer.") : null,
+      h('div', { class: 'settings-row' }, h('b', null, 'API key'), h('div', { class: 'settings-ctl' }, keyInput, saveBtn)),
+      h('div', { class: 'settings-row' }, h('b', null, 'Model'), h('div', { class: 'settings-ctl' }, modelInput, modelBtn)),
+      (st.suggestedModels || []).length ? h('div', { class: 'settings-row' }, h('span'), h('div', { class: 'settings-ctl chips' },
+        h('span', { class: 'muted small' }, 'Suggestions:'),
+        st.suggestedModels.map(mn => h('button', { class: 'chip' + (mn === st.model ? ' on' : ''), onclick: () => { modelInput.value = mn; modelInput.focus(); } }, mn)))) : null,
+      h('div', { class: 'settings-row' }, h('span'), h('div', { class: 'settings-ctl' }, testBtn, st.hasKey ? removeBtn : null)),
+      status,
+      h('p', { class: 'muted small' },
+        'Get a key at ', h('a', { href: '#', onclick: e => { e.preventDefault(); meadow.openExternal('https://platform.openai.com/api-keys'); } }, 'platform.openai.com/api-keys'),
+        '. Usage is billed to your OpenAI account. When you ask for an explanation, the question, your answer, the grading results and any reference solution are sent to OpenAI. Nothing is sent in Test mode.'),
+      h('hr'),
+      h('h3', null, 'Appearance'),
+      h('div', { class: 'settings-row' }, h('b', null, 'Theme'), h('div', { class: 'settings-ctl' }, themeSel))
+    ].filter(Boolean));
+    fancySelect(themeSel);
+  };
+  render();
+  modal('Settings', content);
+}
+
+async function refreshAfterSettings() {
+  if (!state.bank) return;
+  await refreshSummary();
+  if (state.view === 'overview') showOverview();
+  else if (state.view === 'question' && state.qv) {
+    const qv = await safely(() => meadow.getQuestion(state.bank.id, state.qid));
+    if (qv) { state.qv = qv; renderQuestionState(); }
+  }
+}
+
+async function showOverview() {
+  disposeEditors();
+  await refreshSummary();
+  const b = state.bank;
+  state.view = 'overview';
+  state.qv = null;
+  setActiveNav();
+  const sums = Object.fromEntries(b.summary.map(s => [s.id, s]));
+  const showSc = scoresVisible();
+  const locked = isLocked();
+  const totalPts = b.questions.reduce((s, q) => s + q.points, 0);
+  const earned = b.questions.reduce((s, q) => s + (sums[q.id]?.best || 0) * q.points, 0);
+  const answered = b.summary.filter(s => s.status !== 'unanswered').length;
+  const firstOpen = b.questions.find(q => !sums[q.id] || sums[q.id].best === null || sums[q.id].best < 1) || b.questions[0];
+
+  const rows = [];
+  let lastSection;
+  for (const q of b.questions) {
+    if (q.section && q.section !== lastSection) { rows.push(h('tr', { class: 'section' }, h('td', { colspan: 6 }, q.section))); lastSection = q.section; }
+    const typeLabel = q.type === 'code' ? (q.language || 'code') : q.type === 'mcq' ? 'choice' : q.math ? 'math' : 'text';
+    rows.push(h('tr', { class: 'q-row' + (testNotStarted() ? ' disabled' : ''), onclick: () => showQuestion(q.id) },
+      h('td', { class: 'num' }, `Q${q.index + 1}`),
+      h('td', null, h('a', { href: '#', onclick: e => e.preventDefault() }, q.title)),
+      h('td', null, h('span', { class: `type-chip ${q.type}` }, typeLabel), q.mode === 'save' ? h('span', { class: 'muted small' }, '  save only') : null),
+      h('td', { class: 'muted small' }, q.topic || ''),
+      h('td', null, showSc ? statusCell(sums[q.id]) : statusCell(sums[q.id] && { ...sums[q.id], status: sums[q.id].status === 'graded' ? 'saved' : sums[q.id].status })),
+      h('td', { class: 'right' }, showSc ? `${fmt((sums[q.id]?.best || 0) * q.points)}/${q.points}` : `—/${q.points}`)
+    ));
+  }
+
+  view.innerHTML = '';
+  view.append(h('div', { class: 'container' },
+    b.errors && b.errors.length ? h('div', { class: 'alert alert-danger' }, h('b', null, `${b.errors.length} question(s) could not be loaded:`), h('div', { class: 'errors' }, b.errors.join('\n'))) : null,
+    h('div', { class: 'overview-head' },
+      h('div', { class: 'grow' },
+        h('h1', null, b.title),
+        b.description ? md(b.description, null) : null,
+        h('div', { class: 'muted small' }, `${b.questions.length} questions · ${answered} attempted`)
+      ),
+      h('div', { class: 'scorebox' },
+        h('div', { class: 'muted small' }, 'Total score'),
+        showSc
+          ? [h('div', { class: 'big' }, `${fmt(earned)}/${fmt(totalPts)}`, h('span', { class: 'muted', style: { fontSize: '16px' } }, `  (${totalPts ? Math.round(earned / totalPts * 100) : 0}%)`)),
+            h('div', { class: 'progress' }, h('div', { style: { width: `${totalPts ? earned / totalPts * 100 : 0}%` } }))]
+          : h('div', { class: 'big muted' }, locked ? 'Hidden until you finish' : 'Hidden')
+      )
+    ),
+    buildModeCard(b),
+    buildAttemptsCard(b),
+    h('div', { style: { display: 'flex', gap: '8px', marginBottom: '16px', flexWrap: 'wrap' } },
+      firstOpen && !testNotStarted() ? h('button', { class: 'btn btn-primary', onclick: () => showQuestion(firstOpen.id) }, isTestOver() ? 'Review answers' : answered ? 'Continue' : 'Start', icon('arrow')) : null,
+      locked ? null : h('button', { class: 'btn btn-outline', onclick: () => showNotes() }, `Notes (${state.notes.length})`),
+      modeOf().mode === 'practice' ? h('button', { class: 'btn btn-outline', onclick: startTimer, title: 'A countdown for practice (not enforced). For a real timed test, switch to Test mode.' }, icon('clock'), 'Study timer…') : null,
+      h('button', { class: 'btn btn-outline', onclick: doExport, title: 'Ctrl+E' }, icon('download'), 'Export results'),
+      h('button', { class: 'btn btn-outline', onclick: () => command('reload-bank') }, icon('reload'), 'Reload from disk'),
+      h('button', { class: 'btn btn-outline', onclick: () => command('show-bank') }, 'Show in Explorer'),
+      h('span', { class: 'spacer', style: { flex: 1 } }),
+      modeOf().mode === 'practice'
+        ? h('button', { class: 'btn btn-danger-outline', onclick: async () => {
+          const n = modeOf().attempt?.n ?? 1;
+          if (!await askConfirm({ title: `Clear practice attempt ${n}?`, danger: true, ok: 'Clear everything', message: 'All saved answers, scores, submissions and AI explanations in this practice attempt are deleted. This cannot be undone.', detail: 'Other attempts and test attempts are not affected. To keep this one, start a new practice attempt instead.' })) return;
+          const r = await safely(() => meadow.resetAll(b.id));
+          if (r) { state.bank = r; showOverview(); }
+        } }, icon('trash'), `Clear practice attempt ${modeOf().attempt?.n ?? 1}`)
+        : null
+    ),
+    h('div', { class: 'card' },
+      b.questions.length
+        ? h('table', { class: 'qtable' },
+          h('thead', null, h('tr', null, h('th', null, ''), h('th', null, 'Question'), h('th', null, 'Type'), h('th', null, 'Topic'), h('th', null, 'Status'), h('th', { class: 'right' }, 'Points'))),
+          h('tbody', null, rows))
+        : h('div', { class: 'empty' }, 'This bank has no questions yet. Add folders under questions/ or list them in bank.json, then press F5.')
+    )
+  ));
+  view.scrollTop = 0;
+}
+
+// ---------------------------------------------------------------- question
+function currentAnswer() {
+  const q = state.qv.question;
+  if (q.type === 'mcq') {
+    return {
+      selected: [...view.querySelectorAll('.mcq-area .choice input:checked')].map(i => i.value),
+      crossed: [...view.querySelectorAll('.mcq-area .choice.crossed')].map(r => r.dataset.choice)
+    };
+  }
+  if (q.type === 'text') {
+    const values = {};
+    view.querySelectorAll('[data-blank]').forEach(el => { values[el.dataset.blank] = el.value; });
+    return { values };
+  }
+  return { files: state.editors.map(e => ({ name: e.name, content: e.editor.getValue() })) };
+}
+
+const saveDraftSoon = debounce(() => {
+  if (state.view !== 'question' || !state.qv) return;
+  meadow.saveDraft(state.bank.id, state.qid, currentAnswer()).catch(() => {});
+}, 700);
+
+const PC_RULES = {
+  net: ['Partial credit', 'Each correct choice you tick earns credit; each wrong choice you tick takes the same amount away (never below 0).'],
+  each: ['Partial credit (every choice counts)', 'Every choice is scored: ticking a correct one or leaving a wrong one unticked each earns an equal share.'],
+  none: ['All or nothing', 'Full credit only if you tick every correct choice and no wrong ones.']
+};
+
+// Multiple choice with cross-outs: click the strike button (or right-click a choice) to cross out
+// options you have ruled out. Cross-outs are saved with the draft; "Reset cross-outs" clears them.
+function buildMcq(q, draft) {
+  const sel = new Set(draft?.selected || []);
+  const crossed = new Set(draft?.crossed || []);
+  const name = `mcq-${q.id}`;
+  const area = h('div', { class: 'answer-area mcq-area' });
+  const resetBtn = h('button', { class: 'btn btn-link btn-sm xout-reset', title: 'Un-cross every choice' }, '↺ Reset cross-outs');
+  const rows = [];
+  const refresh = () => {
+    rows.forEach(r => {
+      r.classList.toggle('selected', r.querySelector('input').checked);
+      const on = r.classList.contains('crossed');
+      const b = r.querySelector('.xout');
+      b.setAttribute('aria-pressed', String(on));
+      b.title = on ? 'Undo cross-out' : 'Cross out this choice (or right-click it)';
+    });
+    resetBtn.hidden = !rows.some(r => r.classList.contains('crossed'));
+  };
+  const setCrossed = (row, on) => {
+    row.classList.toggle('crossed', on);
+    const input = row.querySelector('input');
+    if (on && input.checked) input.checked = false; // a crossed-out choice can't stay selected
+    refresh();
+    saveDraftSoon();
+  };
+  q.mcq.choices.forEach((c, i) => {
+    const input = h('input', { type: q.mcq.multiple ? 'checkbox' : 'radio', name, value: c.id, checked: sel.has(c.id) && !crossed.has(c.id) });
+    const xbtn = h('button', { type: 'button', class: 'xout' }, h('s', null, 'abc'));
+    const row = h('label', { class: 'choice' + (crossed.has(c.id) ? ' crossed' : ''), 'data-choice': c.id },
+      input, h('span', { class: 'letter' }, `(${LETTERS[i].toLowerCase()})`), h('div', { class: 'ctext' }, md(c.text, q.baseUrl)), xbtn);
+    xbtn.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); setCrossed(row, !row.classList.contains('crossed')); });
+    row.addEventListener('contextmenu', e => { e.preventDefault(); setCrossed(row, !row.classList.contains('crossed')); });
+    input.addEventListener('change', () => {
+      // picking a crossed-out choice brings it back
+      if (input.checked) row.classList.remove('crossed');
+      refresh();
+      saveDraftSoon();
+    });
+    rows.push(row);
+  });
+  resetBtn.addEventListener('click', () => { rows.forEach(r => r.classList.remove('crossed')); refresh(); saveDraftSoon(); });
+  area.append(
+    h('div', { class: 'mcq-head muted small' },
+      h('span', { class: 'grow' }, q.mcq.multiple ? ['Select all that apply. ', h('span', { class: 'pc-rule', title: PC_RULES[q.mcq.partialCredit || 'net'][1] }, PC_RULES[q.mcq.partialCredit || 'net'][0])] : ''),
+      h('span', { class: 'xout-hint' }, 'Rule out a choice: ', h('s', null, 'abc'), ' or right-click it'),
+      resetBtn),
+    ...rows);
+  refresh();
+  return area;
+}
+
+function buildText(q, draft) {
+  const vals = draft?.values || {};
+  return h('div', { class: 'answer-area' }, q.text.blanks.map(b => {
+    const field = b.multiline
+      ? h('textarea', { 'data-blank': b.id, rows: b.rows, placeholder: b.placeholder || '', value: vals[b.id] ?? '', spellcheck: true })
+      : h('input', { type: 'text', class: b.math ? 'math-input' : null, 'data-blank': b.id, placeholder: b.placeholder || (b.math ? 'e.g. 2xy + sin(z), ⟨1, 2, 3⟩' : b.numeric ? 'number (π, √, fractions ok)' : ''), value: vals[b.id] ?? '', spellcheck: false, autocomplete: 'off', style: b.width ? { width: b.width } : null });
+    field.addEventListener('input', saveDraftSoon);
+    field.addEventListener('keydown', e => { if (e.key === 'Enter' && !b.multiline && !e.ctrlKey) { e.preventDefault(); doSubmit(q.mode === 'grade'); } });
+    return h('div', { class: 'blank' + (b.multiline ? ' multiline' : '') },
+      b.label ? h('label', { class: 'blabel' }, md(b.label, q.baseUrl)) : null,
+      field,
+      b.suffix ? h('span', null, b.suffix) : null,
+      (b.math || b.numeric) && !b.multiline ? h('button', { class: 'btn btn-link btn-sm sym-open', title: 'Symbols panel (Ctrl+M)', onmousedown: e => e.preventDefault(), onclick: () => { symbolTarget = field; field.focus(); toggleSymbols(true); } }, 'Σ') : null,
+      h('span', { class: 'mark', 'data-mark': b.id }),
+      (b.math || b.numeric) && !b.multiline ? mathPreview(field, b.math) : null);
+  }));
+}
+
+function buildCode(q, draft) {
+  const wrap = h('div', { class: 'answer-area' });
+  const draftFiles = Object.fromEntries((draft?.files || []).map(f => [f.name, f.content]));
+  const pending = [];
+  for (const f of q.code.files) {
+    const host = h('div', { class: 'editor-host' });
+    const value = draftFiles[f.name] ?? f.content;
+    const resetBtn = h('button', { class: 'btn btn-link btn-sm', title: 'Replace this file with the original starter code' }, 'Reset file');
+    const card = h('div', { class: 'editor-card' },
+      h('div', { class: 'editor-title' }, h('span', null, f.name), f.readOnly ? h('span', { class: 'ro' }, '(read only)') : null,
+        h('span', { class: 'grow' }), f.readOnly ? null : resetBtn),
+      host);
+    if (f.note) wrap.append(h('div', { class: 'file-note' }, md(f.note, q.baseUrl)));
+    wrap.append(card);
+    pending.push({ f, host, value, resetBtn });
+  }
+  if (q.code.canRun) wrap.append(buildRunPanel(q));
+  loadMonaco().then(m => {
+    if (state.qv?.question.id !== q.id) return;
+    for (const { f, host, value, resetBtn } of pending) {
+      const editor = m.editor.create(host, {
+        value, language: langOf(f.name), readOnly: f.readOnly,
+        minimap: { enabled: false }, scrollBeyondLastLine: false, automaticLayout: true,
+        fontSize: state.settings.editorFontSize || 14, tabSize: 4, insertSpaces: true,
+        renderLineHighlight: 'line', fixedOverflowWidgets: true, wordWrap: 'off',
+        scrollbar: { alwaysConsumeMouseWheel: false }, padding: { top: 6, bottom: 6 }
+      });
+      const fit = () => {
+        const hgt = Math.min(Math.max(editor.getContentHeight(), 140), 720);
+        host.style.height = `${hgt}px`;
+        editor.layout();
+      };
+      editor.onDidContentSizeChange(fit);
+      fit();
+      editor.onDidChangeModelContent(saveDraftSoon);
+      editor.addCommand(m.KeyMod.CtrlCmd | m.KeyCode.Enter, () => doSubmit(q.mode === 'grade'));
+      editor.addCommand(m.KeyMod.CtrlCmd | m.KeyCode.KeyS, () => doSubmit(false));
+      editor.addCommand(m.KeyMod.CtrlCmd | m.KeyCode.Quote, () => doRun());
+      resetBtn.addEventListener('click', async () => {
+        if (await askConfirm({ title: `Reset ${f.name}?`, message: 'The file goes back to the original starter code. Your changes to this file will be lost.', ok: 'Reset file', danger: true })) editor.setValue(f.content);
+      });
+      state.editors.push({ name: f.name, editor, starter: f.content });
+    }
+  }).catch(e => toast('Could not load the code editor: ' + e.message, true));
+  return wrap;
+}
+
+function buildRunPanel(q) {
+  const out = h('pre', { class: 'console', id: 'console' }, h('span', { class: 'info' }, `Press Run to compile and run ${q.code.main}${q.code.language === 'java' ? '.main()' : ''}. Output is not graded.`));
+  const stdin = h('textarea', { class: 'stdin-box', id: 'stdin', placeholder: 'Program input (stdin)…', hidden: true });
+  const stdinToggle = h('button', { class: 'btn btn-outline btn-sm', onclick: () => { stdin.hidden = !stdin.hidden; if (!stdin.hidden) stdin.focus(); } }, 'stdin');
+  return h('div', { class: 'run-panel' },
+    h('div', { class: 'run-bar' },
+      h('button', { class: 'btn btn-success btn-sm', id: 'runBtn', onclick: doRun }, icon('play'), 'Run'),
+      h('span', { class: 'muted small' }, `Runs ${q.code.main}  ·  `, h('kbd', null, "Ctrl+'")),
+      h('span', { class: 'grow' }),
+      stdinToggle,
+      h('button', { class: 'btn btn-outline btn-sm', onclick: () => { out.innerHTML = ''; } }, 'Clear')
+    ),
+    stdin,
+    out
+  );
+}
+
+async function doRun() {
+  const q = state.qv?.question;
+  if (!q || q.type !== 'code' || !q.code.canRun) return;
+  const btn = $('#runBtn');
+  const out = $('#console');
+  if (!btn || btn.disabled) return;
+  btn.disabled = true;
+  btn.innerHTML = '';
+  btn.append(h('span', { class: 'spinner' }), ' Running…');
+  out.innerHTML = '';
+  out.append(h('span', { class: 'info' }, 'Compiling and running…'));
+  const r = await safely(() => meadow.run(state.bank.id, q.id, currentAnswer().files, $('#stdin')?.value || ''));
+  btn.disabled = false;
+  btn.replaceChildren(icon('play'), 'Run');
+  out.innerHTML = '';
+  if (!r) return;
+  if (r.error) { out.append(h('span', { class: 'err' }, r.error)); return; }
+  if (r.compileError) { out.append(h('span', { class: 'err' }, 'Compilation failed:\n\n' + r.compileError)); return; }
+  if (r.stdout) out.append(r.stdout);
+  if (r.stderr) out.append(h('span', { class: 'err' }, (r.stdout && !r.stdout.endsWith('\n') ? '\n' : '') + r.stderr));
+  if (!r.stdout && !r.stderr) out.append(h('span', { class: 'info' }, '(no output)'));
+  out.append(h('span', { class: 'info' }, `\n\n${r.timedOut ? '⏱ Stopped: time limit reached' : `exit code ${r.exitCode}`} · ${r.ms} ms`));
+}
+
+async function showQuestion(qid) {
+  if (testNotStarted()) { toast('Start the test first: pick a time limit and click Start attempt.'); return; }
+  disposeEditors();
+  const qv = await safely(() => meadow.getQuestion(state.bank.id, qid));
+  if (!qv) return;
+  state.view = 'question';
+  state.qid = qid;
+  state.qv = qv;
+  state.hintShown = false;
+  setActiveNav();
+  const q = qv.question;
+  const draft = qv.state.draft;
+
+  const answer = q.type === 'mcq' ? buildMcq(q, draft) : q.type === 'text' ? buildText(q, draft) : buildCode(q, draft);
+  const footer = h('div', { class: 'card-footer', id: 'qfooter' });
+  const qcard = h('div', { class: 'card' },
+    h('div', { class: 'card-header primary' },
+      h('span', null, `Question ${q.index + 1}`), h('span', { style: { opacity: .85, fontWeight: 400 } }, `· ${q.title}`),
+      h('span', { class: 'grow' }),
+      q.topic ? h('span', { class: 'badge', style: { background: 'rgba(255,255,255,.18)' } }, q.topic) : null,
+      h('span', { class: 'badge', style: { background: 'rgba(255,255,255,.18)' } }, `${q.points} pt${q.points === 1 ? '' : 's'}`)
+    ),
+    h('div', { class: 'card-body question-body' },
+      md(q.prompt, q.baseUrl),
+      h('div', { id: 'hintSlot' }),
+      answer
+    ),
+    footer
+  );
+
+  view.innerHTML = '';
+  view.append(h('div', { class: 'container' }, h('div', { class: 'row' },
+    h('div', { class: 'col-main' }, qcard, h('div', { id: 'answerSlot' }), h('div', { id: 'subsSlot' })),
+    h('div', { class: 'col-side', id: 'sideSlot' })
+  )));
+  view.scrollTop = 0;
+  renderQuestionState();
+}
+
+function renderQuestionState() {
+  const { question: q, state: st, position } = state.qv;
+  // footer buttons
+  const footer = $('#qfooter');
+  footer.innerHTML = '';
+  const noAttempts = st.attemptsLeft === 0;
+  let info;
+  if (st.locked) {
+    footer.append(h('button', { class: 'btn btn-primary', id: 'saveBtn', onclick: () => doSubmit(false), title: 'Ctrl+S' }, 'Save answer'));
+    info = 'Test mode: your last saved answer is graded when you finish the test.';
+  } else if (st.finished) {
+    info = 'Test finished: you are reviewing your graded answers. Retake the test from the overview to answer again.';
+  } else if (q.mode === 'grade') {
+    footer.append(
+      h('button', { class: 'btn btn-primary', id: 'gradeBtn', disabled: noAttempts, onclick: () => doSubmit(true), title: 'Ctrl+Enter' }, 'Save & Grade'),
+      h('button', { class: 'btn btn-secondary', id: 'saveBtn', onclick: () => doSubmit(false), title: 'Ctrl+S' }, 'Save only')
+    );
+    info = q.maxAttempts ? `${st.attemptsLeft} of ${q.maxAttempts} graded attempts left` : `${st.gradedCount} graded attempt${st.gradedCount === 1 ? '' : 's'} · unlimited`;
+  } else {
+    footer.append(h('button', { class: 'btn btn-primary', id: 'saveBtn', onclick: () => doSubmit(false), title: 'Ctrl+S' }, 'Save'));
+    info = 'This question is saved but not auto-graded.';
+  }
+  footer.append(h('span', { class: 'grow' }));
+  footer.append(h('span', { class: 'muted small' }, info));
+
+  // correct answer
+  const ans = $('#answerSlot');
+  ans.innerHTML = '';
+  const hideAns = modeOf().mode === 'practice' && !modeOf().showScores && !shownAnswers.has(q.id);
+  if (st.correctAnswer && !hideAns) ans.append(buildCorrectAnswer(q, st.correctAnswer));
+
+  // submissions
+  const subs = $('#subsSlot');
+  subs.innerHTML = '';
+  st.submissions.forEach((s, i) => subs.append(buildSubmission(q, s, st.submissions.length - i, i === 0)));
+
+  // sidebar
+  const side = $('#sideSlot');
+  side.innerHTML = '';
+  const qNotes = state.notes.slice(0, 8);
+  side.append(
+    h('div', { class: 'card side-card' },
+      h('div', { class: 'card-header' }, `Question ${q.index + 1} of ${position.total}`),
+      h('div', { class: 'card-body' },
+        h('div', { class: 'nav-pair', style: { marginBottom: '10px' } },
+          h('button', { class: 'btn btn-outline', disabled: !position.prev, onclick: () => showQuestion(position.prev), title: 'Alt+←' }, icon('chevLeft'), 'Previous'),
+          h('button', { class: 'btn btn-outline', disabled: !position.next, onclick: () => showQuestion(position.next), title: 'Alt+→' }, 'Next', icon('chevRight'))
+        ),
+        h('div', { class: 'side-row' }, h('span', { class: 'muted' }, 'Type'), h('span', null, q.type === 'code' ? `Coding (${q.code.language})` : q.type === 'mcq' ? (q.mcq.multiple ? 'Select all' : 'Multiple choice') : 'Type-in')),
+        h('div', { class: 'side-row' }, h('span', { class: 'muted' }, 'Grading'), h('span', null, st.locked ? 'Graded at the end' : q.mode === 'grade' ? 'Save & Grade' : 'Save only')),
+        h('div', { class: 'side-row' }, h('span', { class: 'muted' }, st.finished ? 'Test score' : 'Best score'),
+          st.best === null ? h('span', { class: 'muted' }, st.locked ? 'hidden' : '—')
+            : !scoresVisible() ? h('span', { class: 'muted' }, 'hidden')
+              : h('span', null, `${fmt(st.best * q.points)}/${q.points}  `, scoreBadge(st.best))),
+        h('div', { class: 'side-row' }, h('span', { class: 'muted' }, 'Submissions'), h('span', null, String(st.submissions.length)))
+      )
+    ),
+    h('div', { class: 'card side-card' },
+      h('div', { class: 'card-body side-actions' },
+        q.hint ? h('button', { class: 'btn btn-outline', onclick: toggleHint }, icon('bulb'), 'Show hint') : null,
+        (st.canReveal && !st.revealed) || (hideAns && st.correctAnswer)
+          ? h('button', { class: 'btn btn-outline', onclick: () => { shownAnswers.add(q.id); if (st.revealed) { renderQuestionState(); $('#answerSlot').scrollIntoView({ behavior: 'smooth' }); } else doReveal(); } }, icon('eye'), 'Show correct answer')
+          : null,
+        q.type === 'mcq' && q.mcq.shuffle ? h('button', { class: 'btn btn-outline', onclick: doNewVariant }, icon('shuffle'), 'Shuffle choices') : null,
+        h('button', { class: 'btn btn-outline', onclick: () => showOverview() }, icon('list'), 'All questions'),
+        st.finished ? null : h('button', { class: 'btn btn-danger-outline', onclick: doReset }, 'Reset question')
+      )
+    ),
+    st.locked ? h('div', { class: 'card side-card' }, h('div', { class: 'card-body small muted' }, 'Test mode: hints, notes, answers and the AI tutor are turned off.')) : h('div', { class: 'card side-card' },
+      h('div', { class: 'card-header' }, h('span', { class: 'grow' }, 'Notes'), h('button', { class: 'btn btn-link btn-sm', onclick: () => toggleDrawer(true) }, 'Open panel')),
+      h('div', { class: 'card-body' },
+        qNotes.length
+          ? h('ul', { class: 'note-links' }, qNotes.map(n => h('li', null, h('button', { onclick: () => openDrawer(n.path) }, n.name))),
+            state.notes.length > qNotes.length ? h('li', { class: 'muted small' }, `+${state.notes.length - qNotes.length} more in the panel`) : null)
+          : h('div', { class: 'muted small' }, 'No notes yet. ', h('button', { class: 'btn-link', onclick: () => showNotes() }, 'Add notes'))
+      )
+    ),
+    h('div', { class: 'muted small', style: { padding: '0 4px' } },
+      h('kbd', null, 'Ctrl+Enter'), ' grade  ', h('kbd', null, 'Ctrl+S'), ' save', q.type === 'code' && q.code.canRun ? ['  ', h('kbd', null, "Ctrl+'"), ' run'] : null)
+  );
+  if (state.hintShown) showHintBox();
+}
+
+function toggleHint() {
+  state.hintShown = !state.hintShown;
+  if (state.hintShown) showHintBox(); else $('#hintSlot').innerHTML = '';
+}
+function showHintBox() {
+  const q = state.qv.question;
+  const slot = $('#hintSlot');
+  slot.innerHTML = '';
+  slot.append(h('div', { class: 'hint-box' }, h('b', null, 'Hint: '), md(q.hint, q.baseUrl)));
+}
+
+function buildCorrectAnswer(q, ca) {
+  const body = h('div', { class: 'card-body' });
+  if (q.type === 'mcq' && ca.correctChoices) {
+    body.append(h('div', null, q.mcq.choices.map((c, i) => ca.correctChoices.includes(c.id)
+      ? h('div', { class: 'choice is-correct', style: { cursor: 'default' } }, h('span', { class: 'letter' }, `(${LETTERS[i].toLowerCase()})`), h('div', { class: 'ctext' }, md(c.text, q.baseUrl), ca.feedback?.[c.id] ? h('div', { class: 'cfeedback' }, ca.feedback[c.id]) : null))
+      : null)));
+  }
+  if (q.type === 'text' && ca.blanks) {
+    const anyKey = ca.blanks.some(b => b.answer);
+    if (anyKey) {
+      body.append(h('div', null, ca.blanks.map(b => h('div', { class: 'blank' },
+        b.label ? h('span', { class: 'blabel' }, md(b.label, q.baseUrl)) : null,
+        b.math ? answerDisplay(b.answer) : h('code', { style: { fontSize: '15px' } }, b.answer)))));
+    }
+  }
+  if (ca.referenceAnswer) body.append(h('div', null, h('div', { class: 'muted small', style: { marginBottom: '6px' } }, 'Reference answer'), md(ca.referenceAnswer, q.baseUrl)));
+  if (ca.solutionFiles && ca.solutionFiles.length) {
+    for (const f of ca.solutionFiles) {
+      const pre = h('pre', { 'data-lang': langOf(f.name) }, f.content);
+      body.append(h('div', { class: 'editor-card' }, h('div', { class: 'editor-title' }, f.name), h('div', { class: 'markdown' }, pre)));
+      colorizeCodeBlocks(body);
+    }
+  }
+  if (ca.explanation) body.append(h('div', { style: { marginTop: '10px' } }, h('div', { class: 'muted small', style: { marginBottom: '6px' } }, 'Explanation'), md(ca.explanation, q.baseUrl)));
+  if (!body.childNodes.length) body.append(h('span', { class: 'muted' }, 'No answer key for this question.'));
+  return h('div', { class: 'card' }, h('div', { class: 'card-header secondary' }, 'Correct answer'), body);
+}
+
+const revealedSubs = new Set(); // practice mode with scores hidden: submissions the user chose to reveal
+const shownAnswers = new Set(); // ...and questions whose correct answer the user chose to see
+
+function buildSubmission(q, s, number, open) {
+  const hideScore = s.graded && !scoresVisible() && !revealedSubs.has(s.id);
+  if (hideScore) s = { ...s, choices: undefined, blanks: undefined, result: s.result ? { ...s.result, hidden: true } : undefined };
+  const body = h('div', { class: 'card-body' });
+  const toggle = h('button', { class: 'btn btn-outline btn-sm' }, open ? 'Hide ▴' : 'Show ▾');
+  body.hidden = !open;
+  toggle.addEventListener('click', () => { body.hidden = !body.hidden; toggle.textContent = body.hidden ? 'Show ▾' : 'Hide ▴'; });
+  const locked = state.qv.state.locked;
+  const header = h('div', { class: 'card-header' },
+    h('div', { class: 'grow' }, h('div', null, `Submitted answer ${number}`), h('div', { class: 'muted sub-meta' }, `${s.graded ? 'graded' : 'saved'} at ${timeAgo(s.time)}`)),
+    hideScore ? h('span', { class: 'badge badge-secondary' }, 'graded · score hidden')
+      : locked ? h('span', { class: 'badge badge-info' }, 'saved for grading') : scoreBadge(s.score, s.graded),
+    toggle);
+
+  if (hideScore) {
+    body.append(h('div', { class: 'alert alert-info' }, 'Scores are hidden (turn on "Show my scores" on the overview). ',
+      h('button', { class: 'btn btn-link btn-sm', onclick: () => { revealedSubs.add(s.id); renderQuestionState(); } }, 'Reveal this score')));
+  } else if (locked) {
+    body.append(h('div', { class: 'alert alert-info' }, 'Saved. In Test mode this answer is graded when you finish the test; you can keep changing it until then.'));
+  } else if (!s.graded) {
+    body.append(h('div', { class: 'alert alert-info' }, q.mode === 'grade'
+      ? 'This answer was saved but not graded. Use Save & Grade to grade it.'
+      : 'Your answer has been saved. This question is not auto-graded — compare with the correct answer if one is available.'));
+  }
+
+  if (q.type === 'mcq') {
+    const sel = new Set(s.answer?.selected || []);
+    const fb = Object.fromEntries((s.choices || []).map(c => [c.id, c]));
+    const chosen = q.mcq.choices.map((c, i) => [c, i]).filter(([c]) => sel.has(c.id));
+    if (!chosen.length) body.append(h('div', { class: 'muted' }, '(no choice selected)'));
+    for (const [c, i] of chosen) {
+      const g = fb[c.id];
+      const cls = s.graded && g ? (g.correct ? ' is-correct' : ' is-wrong') : ' selected';
+      body.append(h('div', { class: 'choice' + cls, style: { cursor: 'default' } },
+        h('span', { class: 'letter' }, `(${LETTERS[i].toLowerCase()})`),
+        h('div', { class: 'ctext' }, md(c.text, q.baseUrl), g?.feedback ? h('div', { class: 'cfeedback' }, g.feedback) : null),
+        s.graded && g ? h('span', { class: 'mark ' + (g.correct ? 'ok' : 'bad') }, g.correct ? '✓' : '✗') : null));
+    }
+  } else if (q.type === 'text') {
+    const marks = Object.fromEntries((s.blanks || []).map(b => [b.id, b.correct]));
+    for (const b of q.text.blanks) {
+      const v = s.answer?.values?.[b.id] ?? '';
+      body.append(h('div', { class: 'blank' + (b.multiline ? ' multiline' : '') },
+        b.label ? h('span', { class: 'blabel' }, md(b.label, q.baseUrl)) : null,
+        b.multiline ? h('pre', { class: 'out' }, v || '(empty)')
+          : (b.math || b.numeric) && v ? answerDisplay(v, b.math)
+            : h('code', { style: { fontSize: '15px' } }, v || '(empty)'),
+        s.graded && b.id in marks ? h('span', { class: 'mark ' + (marks[b.id] ? 'ok' : 'bad') }, marks[b.id] ? '✓ correct' : '✗ incorrect') : null));
+    }
+  } else {
+    if (s.graded && s.result && !s.result.hidden) body.append(...codeResult(s.result));
+    const files = s.answer?.files || [];
+    if (files.length) {
+      body.append(h('details', { style: { marginTop: '12px' } },
+        h('summary', { class: 'muted small', style: { cursor: 'pointer' } }, `Submitted files (${files.map(f => f.name).join(', ')})`),
+        files.map(f => h('div', { class: 'editor-card' }, h('div', { class: 'editor-title' }, f.name), h('pre', { class: 'out', style: { margin: 0, border: 0, maxHeight: '420px' } }, f.content)))));
+    }
+  }
+  if (s.graded && q.type !== 'code' && !hideScore) {
+    body.prepend(h('div', { class: 'score-line ' + (s.score >= 0.9999 ? 'good' : s.score > 0 ? 'mid' : 'bad') },
+      'Score: ', h('span', { class: 'pct' }, `${fmt(s.earned)}/${s.max} (${pct(s.score)})`)));
+  }
+  const tutor = aiPanel(q, s);
+  if (tutor) body.append(tutor);
+  return h('div', { class: 'card' }, header, body);
+}
+
+// ---------------------------------------------------------------- AI tutor
+let aiBusy = null; // submission id currently waiting for the AI
+
+function aiPanel(q, s) {
+  const st = state.qv.state;
+  if (st.locked) return null;
+  // Only graded answers, or saved answers to questions that are never auto-graded (essays etc.)
+  if (!s.graded && q.mode === 'grade') return null;
+  const ai = state.qv.ai || {};
+  const busy = aiBusy === s.id;
+  const wrap = h('div', { class: 'ai-panel' });
+  const head = h('div', { class: 'ai-head' }, h('span', { class: 'ai-title' }, icon('sparkle'), 'AI tutor'), s.ai ? h('span', { class: 'muted small' }, s.ai.model) : null);
+  wrap.append(head);
+
+  if (s.ai && s.ai.messages && s.ai.messages.length) {
+    for (const m of s.ai.messages) {
+      if (m.role === 'user') wrap.append(h('div', { class: 'ai-msg user' }, h('b', null, 'You: '), m.content));
+      else wrap.append(h('div', { class: 'ai-msg' }, md(m.content, q.baseUrl)));
+    }
+    if (busy) wrap.append(h('div', { class: 'ai-msg muted' }, h('span', { class: 'spinner dark' }), ' Thinking…'));
+    if (ai.hasKey) {
+      const input = h('input', { type: 'text', class: 'text-input', placeholder: 'Ask a follow-up question…', disabled: busy });
+      const ask = h('button', { class: 'btn btn-primary btn-sm', disabled: busy }, 'Ask');
+      const go = () => input.value.trim() && askFollowUp(s.id, input.value.trim());
+      ask.onclick = go;
+      input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+      wrap.append(h('div', { class: 'ai-ask' }, input, ask));
+    }
+    return wrap;
+  }
+
+  if (!ai.hasKey) {
+    wrap.append(h('div', { class: 'muted small' }, 'Want this explained? ', h('button', { class: 'btn btn-link btn-sm', onclick: showSettings }, 'Add your ChatGPT API key in Settings'), '.'));
+    return wrap;
+  }
+  const wrong = s.graded && s.score < 0.9999;
+  const label = [icon('sparkle'), !s.graded ? 'Get AI feedback on my answer' : wrong ? 'Explain my mistake' : 'Explain why this is right'];
+  const btn = h('button', { class: wrong ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm', disabled: busy, onclick: () => explainSub(s.id) },
+    busy ? [h('span', { class: 'spinner' + (wrong ? '' : ' dark') }), ' Asking ChatGPT…'] : label);
+  wrap.append(btn);
+  return wrap;
+}
+
+async function explainSub(subId) {
+  if (aiBusy) return;
+  aiBusy = subId;
+  renderQuestionState();
+  const qid = state.qid;
+  try {
+    const qv = await safely(() => meadow.aiExplain(state.bank.id, qid, subId));
+    if (qv && state.qid === qid) state.qv = qv;
+  } finally {
+    aiBusy = null;
+    if (state.view === 'question' && state.qid === qid) renderQuestionState();
+  }
+}
+
+async function askFollowUp(subId, text) {
+  if (aiBusy) return;
+  aiBusy = subId;
+  // show the question immediately while waiting
+  const sub = state.qv.state.submissions.find(x => x.id === subId);
+  if (sub && sub.ai) sub.ai = { ...sub.ai, messages: [...sub.ai.messages, { role: 'user', content: text }] };
+  renderQuestionState();
+  const qid = state.qid;
+  try {
+    const qv = await safely(() => meadow.aiFollowUp(state.bank.id, qid, subId, text));
+    if (qv && state.qid === qid) state.qv = qv;
+    else if (sub && sub.ai) sub.ai.messages.pop();
+  } finally {
+    aiBusy = null;
+    if (state.view === 'question' && state.qid === qid) renderQuestionState();
+  }
+}
+
+function codeResult(r) {
+  const parts = [];
+  const cls = r.score >= 0.9999 ? 'good' : r.score > 0 ? 'mid' : 'bad';
+  parts.push(h('div', { class: `score-line ${cls}` }, 'Score: ', h('span', { class: 'pct' }, `${fmt(r.earned)}/${fmt(r.max)} (${pct(r.score)})`)));
+  if (r.compileError) parts.push(h('div', null, h('div', { class: 'alert alert-danger', style: { marginBottom: '6px' } }, h('b', null, 'Compilation failed. '), 'Fix the errors below and submit again.'), h('pre', { class: 'out err' }, r.compileError)));
+  if (r.error) parts.push(h('div', { class: 'alert alert-warning' }, r.error));
+  if (r.tests && r.tests.length) {
+    parts.push(h('div', { class: 'tests' }, h('h3', null, 'Test Results'), r.tests.map(t => {
+      const pass = t.passed;
+      const det = h('details', { class: 'test ' + (pass ? 'pass' : 'fail') },
+        h('summary', null,
+          h('span', { class: 'tico' }, pass ? '✓' : '✗'),
+          h('span', null, `[${fmt(t.points)}/${fmt(t.maxPoints)}] ${t.name}`),
+          h('span', { class: 'grow' }),
+          t.ms !== undefined ? h('span', { class: 'muted small', style: { fontWeight: 400 } }, `${t.ms} ms`) : null,
+          h('span', { class: 'chev' }, '⌄')),
+        h('div', { class: 'tbody' },
+          t.message ? h('pre', { class: 'out' + (pass ? '' : ' err') }, t.message) : null,
+          t.input !== undefined && t.input !== null ? h('div', { class: 'kv' }, h('b', null, 'Input'), h('pre', null, t.input || '(none)')) : null,
+          t.expected !== undefined && t.expected !== null ? h('div', { class: 'kv' }, h('b', null, 'Expected'), h('pre', null, t.expected)) : null,
+          t.output ? h('div', { class: 'kv' }, h('b', null, t.expected !== undefined ? 'Your output' : 'Printed'), h('pre', null, t.output)) : null,
+          !t.message && !t.output && t.expected === undefined ? h('div', { class: 'muted small' }, 'Passed.') : null));
+      return det;
+    })));
+  }
+  if (r.output) parts.push(h('div', null, h('h3', { style: { fontSize: '16px', fontWeight: 500, margin: '14px 0 4px' } }, 'Printed output'), h('pre', { class: 'out' }, r.output)));
+  if (r.stderr && r.stderr.trim()) parts.push(h('div', null, h('h3', { style: { fontSize: '16px', fontWeight: 500, margin: '14px 0 4px' } }, 'Error output'), h('pre', { class: 'out err' }, r.stderr)));
+  return parts;
+}
+
+let submitting = false;
+async function doSubmit(wantGrade) {
+  if (submitting || state.view !== 'question') return;
+  const q = state.qv.question;
+  if (q.type === 'code' && !state.editors.length) return toast('The editor is still loading…');
+  if (wantGrade && q.mode !== 'grade') wantGrade = false;
+  if (wantGrade && state.qv.state.attemptsLeft === 0) return toast('No graded attempts left.', true);
+  submitting = true;
+  const btn = $(wantGrade ? '#gradeBtn' : '#saveBtn');
+  const label = btn?.textContent;
+  if (btn) { btn.disabled = true; btn.innerHTML = ''; btn.append(h('span', { class: 'spinner' }), wantGrade ? (q.type === 'code' ? ' Grading…' : ' Grading…') : ' Saving…'); }
+  try {
+    const qv = await safely(() => meadow.submit(state.bank.id, q.id, currentAnswer(), wantGrade));
+    if (qv && state.qid === q.id) {
+      state.qv = qv;
+      renderQuestionState();
+      const latest = qv.state.submissions[0];
+      if (latest?.graded) toast(scoresVisible() ? `Graded: ${pct(latest.score)}` : 'Graded (score hidden)'); else toast(qv.state.locked ? 'Answer saved' : 'Saved');
+      const target = $('#answerSlot').firstChild && qv.state.correctAnswer && latest?.score >= 0.9999 ? $('#answerSlot') : $('#subsSlot');
+      target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const m = modeOf();
+      if (latest?.graded && latest.score < 0.9999 && m.mode === 'practice' && m.autoExplain && qv.ai?.hasKey && !latest.ai) {
+        setTimeout(() => explainSub(latest.id), 50);
+      }
+    }
+  } finally {
+    submitting = false;
+    if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = label; }
+  }
+}
+
+async function doReveal() {
+  const qv = await safely(() => meadow.reveal(state.bank.id, state.qid));
+  if (qv) { state.qv = qv; renderQuestionState(); $('#answerSlot').scrollIntoView({ behavior: 'smooth' }); }
+}
+async function doNewVariant() {
+  const r = await safely(() => meadow.newVariant(state.bank.id, state.qid));
+  if (r) showQuestion(state.qid);
+}
+async function doReset() {
+  if (!await askConfirm({ title: 'Reset this question?', message: 'Your saved answer and all submissions for this question are deleted. This cannot be undone.', ok: 'Reset question', danger: true })) return;
+  const r = await safely(() => meadow.resetQuestion(state.bank.id, state.qid));
+  if (r) showQuestion(state.qid);
+}
+
+// ---------------------------------------------------------------- notes
+async function renderNote(container, note, compact) {
+  container.innerHTML = '';
+  if (!note) { container.append(h('div', { class: 'empty' }, 'Select a note.')); return; }
+  if (note.missing) { container.append(h('div', { class: 'empty' }, 'This file no longer exists at ', h('code', null, note.path))); return; }
+  const r = await safely(() => meadow.readNote(note.path));
+  if (!r) return;
+  if (r.kind === 'markdown') container.append(md(r.content, r.baseUrl));
+  else if (r.kind === 'code') {
+    const pre = h('pre', { class: 'note-code' }, r.content);
+    container.append(pre);
+    const lang = langOf(note.path);
+    if (lang !== 'plaintext') loadMonaco().then(m => m.editor.colorize(r.content, lang, { tabSize: 4 })).then(html => { pre.innerHTML = html; }).catch(() => {});
+  } else if (r.kind === 'pdf') container.append(h('iframe', { class: 'note-frame', src: r.url }));
+  else if (r.kind === 'image') container.append(h('img', { class: 'note-image', src: r.url }));
+  else if (r.kind === 'html') container.append(h('iframe', { class: 'note-frame', src: r.url, sandbox: '' }));
+  else {
+    container.append(h('div', { class: 'empty' },
+      h('p', null, `Meadow can't display ${note.ext} files inside the app.`),
+      h('button', { class: 'btn btn-primary', onclick: () => meadow.openPath(note.path) }, 'Open in default app')));
+  }
+  if (!compact) container.scrollTop = 0;
+}
+
+async function showNotes(selectPath) {
+  disposeEditors();
+  state.view = 'notes';
+  setActiveNav();
+  state.notes = await safely(() => meadow.listNotes(state.bank.id)) || [];
+  let active = state.notes.find(n => n.path === selectPath) || state.notes.find(n => n.path === showNotes.last) || state.notes[0] || null;
+  const items = h('div', { class: 'nl-items' });
+  const viewer = h('div', { class: 'notes-viewer' });
+  const filter = h('input', { type: 'search', placeholder: 'Filter notes…' });
+
+  const drawList = () => {
+    items.innerHTML = '';
+    const f = filter.value.trim().toLowerCase();
+    const list = state.notes.filter(n => !f || n.name.toLowerCase().includes(f));
+    if (!list.length) items.append(h('div', { class: 'muted small', style: { padding: '12px 8px' } }, state.notes.length ? 'No matches.' : 'No notes yet. Put files in the bank\'s notes/ folder or add them here.'));
+    let grp;
+    for (const n of list) {
+      if (n.group !== grp) { grp = n.group; items.append(h('div', { class: 'grp' }, grp)); }
+      const removable = n.group !== 'Bank notes';
+      const ext = n.ext.replace('.', '');
+      items.append(h('button', {
+        class: 'note-item' + (active && n.path === active.path ? ' active' : ''), title: n.path,
+        onclick: () => { active = n; showNotes.last = n.path; drawList(); renderNote(viewer, n); }
+      },
+      h('span', { class: `note-ext ${ext}` }, ext),
+      h('span', { class: 'nm' }, n.name),
+      removable ? h('span', {
+        class: 'x', title: 'Remove from this bank (the file is not deleted)',
+        onclick: async e => { e.stopPropagation(); state.notes = await safely(() => meadow.removeNote(state.bank.id, n.path)) || state.notes; if (active?.path === n.path) { active = state.notes[0] || null; renderNote(viewer, active); } drawList(); }
+      }, '✕') : null));
+    }
+  };
+  filter.addEventListener('input', drawList);
+
+  const add = async folder => {
+    const list = await safely(() => meadow.addNotes(state.bank.id, folder));
+    if (list) { state.notes = list; drawList(); if (state.drawerOpen) fillDrawerSelect(); }
+  };
+
+  view.innerHTML = '';
+  view.append(h('div', { class: 'container', style: { maxWidth: 'none' } },
+    h('div', { style: { display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '12px' } },
+      h('h2', { style: { margin: 0, fontWeight: 600, fontSize: '22px', flex: 1 } }, 'Notes'),
+      active ? h('button', { class: 'btn btn-outline btn-sm', onclick: () => active && meadow.openPath(active.path) }, icon('external'), 'Open in default app') : null,
+      h('button', { class: 'btn btn-outline btn-sm', onclick: () => showOverview() }, icon('list'), 'Back to questions')),
+    h('div', { class: 'notes-layout' },
+      h('div', { class: 'notes-list' },
+        h('div', { class: 'nl-head' }, filter,
+          h('div', { style: { display: 'flex', gap: '6px' } },
+            h('button', { class: 'btn btn-primary btn-sm', style: { flex: 1, justifyContent: 'center' }, onclick: () => add(false) }, '+ Add files'),
+            h('button', { class: 'btn btn-outline btn-sm', style: { flex: 1, justifyContent: 'center' }, onclick: () => add(true) }, '+ Add folder'))),
+        items),
+      viewer)
+  ));
+  drawList();
+  renderNote(viewer, active);
+}
+
+// side drawer (notes next to a question)
+function fillDrawerSelect() {
+  const sel = $('#drawerSelect');
+  sel.innerHTML = '';
+  if (!state.notes.length) sel.append(h('option', { value: '' }, '(no notes — add some on the Notes page)'));
+  let grp, og;
+  for (const n of state.notes) {
+    if (n.group !== grp) { grp = n.group; og = h('optgroup', { label: grp }); sel.append(og); }
+    og.append(h('option', { value: n.path, selected: n.path === state.drawerNote }, n.name));
+  }
+  fancySelect(sel).sync();
+}
+function toggleDrawer(force) {
+  if (!state.bank) return;
+  state.drawerOpen = force !== undefined ? force : !state.drawerOpen;
+  $('#drawer').hidden = !state.drawerOpen;
+  $('#drawerResizer').hidden = !state.drawerOpen;
+  if (state.drawerOpen) {
+    fillDrawerSelect();
+    if (!state.drawerNote && state.notes[0]) state.drawerNote = state.notes[0].path;
+    $('#drawerSelect').value = state.drawerNote || '';
+    fancySelect($('#drawerSelect')).sync();
+    renderNote($('#drawerBody'), state.notes.find(n => n.path === state.drawerNote), true);
+  }
+  setActiveNav();
+}
+function openDrawer(p) {
+  state.drawerNote = p;
+  if (!state.notes.some(n => n.path === p)) state.notes.push({ name: p.split(/[\\/]/).pop(), path: p, ext: '.' + p.split('.').pop().toLowerCase(), group: 'Linked' });
+  toggleDrawer(true);
+}
+$('#drawerSelect').addEventListener('change', e => {
+  state.drawerNote = e.target.value;
+  renderNote($('#drawerBody'), state.notes.find(n => n.path === state.drawerNote), true);
+});
+$('#drawerClose').addEventListener('click', () => toggleDrawer(false));
+$('#drawerExternal').addEventListener('click', () => { if (state.drawerNote) meadow.openPath(state.drawerNote); });
+(function resizer() {
+  const r = $('#drawerResizer');
+  const d = $('#drawer');
+  r.addEventListener('mousedown', e => {
+    e.preventDefault();
+    r.classList.add('dragging');
+    const frames = d.querySelectorAll('iframe');
+    frames.forEach(f => { f.style.pointerEvents = 'none'; });
+    const move = ev => { d.style.width = `${Math.min(Math.max(window.innerWidth - ev.clientX, 280), window.innerWidth - 420)}px`; };
+    const up = () => { r.classList.remove('dragging'); frames.forEach(f => { f.style.pointerEvents = ''; }); window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); };
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', up);
+  });
+})();
+
+// ---------------------------------------------------------------- timer
+let timerHandle = null;
+function timerKey() { return state.bank ? `meadow-timer-${state.bank.id}` : null; }
+// Practice: a simple study countdown kept in this window (not enforced).
+function startTimer() {
+  if (!state.bank) return;
+  const input = h('input', { type: 'number', class: 'text-input time-input', min: 1, max: 600, value: state.bank.timeLimitMinutes || 30 });
+  const go = h('button', { class: 'btn btn-primary' }, 'Start');
+  const content = h('div', null,
+    h('p', { class: 'muted small' }, 'A countdown for practising. It only shows the time; nothing is graded when it ends. For a real timed test (graded automatically when time runs out) use Test mode.'),
+    h('div', { class: 'start-row' }, input, h('span', { class: 'muted' }, 'minutes'), go));
+  const back = modal('Study timer', content);
+  setTimeout(() => input.focus(), 50);
+  const startIt = () => {
+    const min = Number(input.value);
+    if (!(min > 0)) return toast('Enter the number of minutes.', true);
+    localStorage.setItem(timerKey(), String(Date.now() + min * 60000));
+    back?.remove();
+    startTimerIfRunning();
+    toast(`Study timer started: ${min} minutes`);
+  };
+  go.onclick = startIt;
+  input.addEventListener('keydown', e => { if (e.key === 'Enter') startIt(); });
+}
+const timerWarned = {};
+function startTimerIfRunning() {
+  clearInterval(timerHandle);
+  const el = $('#timer');
+  el.hidden = true;
+  el.classList.remove('low', 'test');
+  if (!state.bank) return;
+  const ot = modeOf().openTest;
+  if (ot) {
+    // Test attempt in progress: enforced countdown (or elapsed time when there is no limit).
+    const key = `${state.bank.id}#${ot.n}`;
+    el.classList.add('test');
+    el.onclick = () => { if (modeOf().mode !== 'test') changeMode({ mode: 'test' }); else showOverview(); };
+    const c = ot.clock;
+    el.classList.toggle('paused', !c.running);
+    el.title = !c.running ? `Test attempt ${ot.n} is paused. Click to go back to the test; the clock starts again when you do.`
+      : c.limitMs != null ? `Test attempt ${ot.n}: time left. Saved answers are graded automatically when it reaches 0. Leaving the test pauses the clock.`
+        : `Test attempt ${ot.n}: time used (no limit). Leaving the test pauses the clock.`;
+    const tick = () => {
+      el.hidden = false;
+      const text = clockText(c);
+      el.textContent = text;
+      document.querySelectorAll('.time-left').forEach(x => { x.textContent = text; });
+      const left = clockLeft(c);
+      if (left == null || !c.running) return;
+      el.classList.toggle('low', left < 5 * 60000);
+      for (const [mins, msg] of [[5, '5 minutes left. Save your answers!'], [1, '1 minute left. Save your answers now!']]) {
+        if (left <= mins * 60000 && left > (mins * 60000 - 3000) && !timerWarned[key + mins]) { timerWarned[key + mins] = true; toast(msg, true); }
+      }
+    };
+    tick();
+    timerHandle = setInterval(tick, 1000);
+    return;
+  }
+  const end = Number(localStorage.getItem(timerKey()) || 0);
+  if (!end) return;
+  const tick = () => {
+    const left = end - Date.now();
+    if (left <= -3600000) { localStorage.removeItem(timerKey()); el.hidden = true; clearInterval(timerHandle); return; }
+    el.hidden = false;
+    if (left <= 0) { el.textContent = "Time's up"; el.classList.add('low'); if (!tick.warned) { tick.warned = true; toast("Time's up!", true); } return; }
+    const s = Math.floor(left / 1000);
+    el.textContent = `⏱ ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    el.classList.toggle('low', left < 5 * 60000);
+  };
+  tick();
+  timerHandle = setInterval(tick, 1000);
+  el.onclick = async () => { if (await askConfirm({ title: 'Stop the study timer?', ok: 'Stop timer', iconName: 'clock' })) { localStorage.removeItem(timerKey()); startTimerIfRunning(); } };
+  el.title = 'Click to stop the timer';
+}
+
+// ---------------------------------------------------------------- modals
+function modal(title, content) {
+  closeMenus();
+  const close = () => { back.remove(); document.removeEventListener('keydown', esc); };
+  const back = h('div', { class: 'modal-back', onmousedown: e => { if (e.target === back) close(); } },
+    h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true' },
+      h('div', { class: 'modal-head' }, h('h2', { class: 'grow' }, title), h('button', { class: 'icon-btn ghost', title: 'Close (Esc)', onclick: close }, icon('close'))),
+      h('div', { class: 'modal-body' }, content)));
+  document.body.append(back);
+  const esc = e => { if (e.key === 'Escape' && !openPopup && back.isConnected && back === document.querySelector('.modal-back:last-of-type')) close(); };
+  document.addEventListener('keydown', esc);
+  return back;
+}
+
+async function showAbout() {
+  const info = await safely(() => meadow.appInfo()) || {};
+  modal('About Meadow', h('div', { class: 'about' },
+    h('img', { src: 'logo.svg', alt: '', class: 'about-logo' }),
+    h('div', null,
+      h('h3', null, 'Meadow ', h('span', { class: 'muted' }, info.version ? `v${info.version}` : '')),
+      h('p', null, 'Offline practice for multiple-choice, fill-in, math and auto-graded coding questions, with notes, timed tests and an optional ChatGPT tutor.'),
+      h('div', { class: 'about-actions' },
+        h('button', { class: 'btn btn-outline btn-sm', onclick: () => command('guide', 'howto') }, icon('book'), 'How to make questions'),
+        h('button', { class: 'btn btn-outline btn-sm', onclick: () => meadow.openAppFolder() }, icon('folder'), 'Open Meadow folder')))));
+}
+
+async function showGuide(which) {
+  const r = await safely(() => meadow.guide(which || 'howto'));
+  if (!r) return;
+  disposeEditors();
+  state.view = 'guide';
+  setActiveNav();
+  view.innerHTML = '';
+  view.append(h('div', { class: 'container', style: { maxWidth: '980px' } },
+    h('div', { style: { marginBottom: '10px' } }, h('button', { class: 'btn btn-outline btn-sm', onclick: () => (state.bank ? showOverview() : showHome()) }, icon('chevLeft'), 'Back')),
+    h('div', { class: 'card' }, h('div', { class: 'card-body' }, md(r.content, r.baseUrl)))));
+  view.scrollTop = 0;
+}
+
+async function showTools() {
+  const t = await safely(() => meadow.toolStatus());
+  if (!t) return;
+  const row = (name, v) => h('tr', null, h('td', null, h('b', null, name)), h('td', null, v ? h('span', { class: 'tool-ok' }, icon('check'), v) : h('span', { class: 'tool-missing' }, icon('close'), 'not found on PATH')));
+  modal('Compilers & runtimes', h('div', null,
+    h('p', { class: 'muted small' }, 'Coding questions use the compilers installed on this computer.'),
+    h('table', { class: 'tools-table' }, row('Java (javac)', t.java), row('Python', t.python), row('JavaScript', t.javascript), row('C++ (g++)', t.cpp), row('C (gcc)', t.c))));
+}
+
+function showShortcuts() {
+  const r = (k, d) => h('tr', null, h('td', null, k.split(' / ').map((x, i) => [i ? ' / ' : null, h('kbd', null, x)])), h('td', null, d));
+  modal('Keyboard shortcuts', h('table', { class: 'shortcuts' },
+    r('Ctrl+Enter', 'Save & Grade'), r('Ctrl+S', 'Save only'), r("Ctrl+'", 'Run main program'),
+    r('Alt+← / Alt+→', 'Previous / next question'), r('Ctrl+B', 'Toggle notes side panel'), r('Ctrl+Shift+N', 'Notes page'),
+    r('Ctrl+Home', 'Assessment overview'), r('Ctrl+O', 'Open bank folder'), r('F5', 'Reload bank from disk'), r('F1', 'How to make questions'), r('Shift+F1', 'Question format reference'), r('Ctrl+Shift+L', 'Light / dark mode'), r('Ctrl+E', 'Export results (with AI explanations)'), r('Ctrl+M', 'Symbols panel (Greek, calculus, vectors…)'), r('Ctrl+,', 'Settings: ChatGPT key, model, theme'),
+    r('Ctrl+Shift+O', 'Open bank file (.json)'), r('Ctrl+= / Ctrl+- / Ctrl+0', 'Zoom in / out / actual size'), r('F11', 'Full screen'), r('Esc', 'Close a pop-up or menu')));
+}
+
+// ---------------------------------------------------------------- theme
+const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+function effectiveTheme() {
+  const t = state.settings.theme || 'system';
+  return t === 'system' ? (darkQuery.matches ? 'dark' : 'light') : t;
+}
+function applyTheme() {
+  const t = effectiveTheme();
+  document.documentElement.dataset.theme = t;
+  $('#themeBtn').replaceChildren(icon(t === 'dark' ? 'sun' : 'moon'));
+  $('#themeBtn').title = t === 'dark' ? 'Switch to light mode (Ctrl+Shift+L)' : 'Switch to dark mode (Ctrl+Shift+L)';
+  loadMonaco().then(m => {
+    m.editor.setTheme(t === 'dark' ? 'vs-dark' : 'vs');
+    // re-colorize static code blocks for the new theme
+    document.querySelectorAll('pre[data-lang]').forEach(pre => { pre.textContent = pre.textContent; });
+    colorizeCodeBlocks(document.body);
+  }).catch(() => {});
+}
+async function toggleTheme() {
+  state.settings.theme = effectiveTheme() === 'dark' ? 'light' : 'dark';
+  applyTheme();
+  await safely(() => meadow.setSettings({ theme: state.settings.theme }));
+}
+darkQuery.addEventListener('change', () => { if ((state.settings.theme || 'system') === 'system') applyTheme(); });
+$('#themeBtn').addEventListener('click', toggleTheme);
+
+// ---------------------------------------------------------------- start
+(async function init() {
+  $('#settingsBtn').replaceChildren(icon('sliders'));
+  $('#navMore').replaceChildren(icon('menu'));
+  $('#navOpen').append(icon('chevron'));
+  $('#drawerExternal').replaceChildren(icon('external'));
+  $('#drawerClose').replaceChildren(icon('close'));
+  fancySelect($('#drawerSelect'));
+  const s = await safely(() => meadow.getSettings());
+  if (s) state.settings = s;
+  applyTheme();
+  const recent = await safely(() => meadow.recentBanks()) || [];
+  if (recent.length) {
+    const b = await safely(() => meadow.loadBank(recent[0].path));
+    if (b) return setBank(b);
+  }
+  showHome();
+})();

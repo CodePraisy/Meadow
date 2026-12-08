@@ -1,0 +1,11 @@
+{
+  "title": "Minimum BST height",
+  "topic": "Trees",
+  "type": "text",
+  "points": 1,
+  "prompt": "What is the **minimum possible height** of a binary search tree containing $15$ nodes?\n\n*Use the convention that a tree with a single node has height 0.*",
+  "label": "Height =",
+  "numeric": 3,
+  "tolerance": 0,
+  "explanation": "A perfect binary tree of height $h$ has $2^{h+1}-1$ nodes; $2^{4}-1 = 15$, so $h = 3$."
+}
