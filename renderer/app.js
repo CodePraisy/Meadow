@@ -222,6 +222,7 @@ async function command(cmd, arg) {
     case 'toggle-theme': return toggleTheme();
     case 'symbols': return toggleSymbols();
     case 'about': return showAbout();
+    case 'check-updates': return checkForUpdatesNow();
     case 'app-folder': return meadow.openAppFolder();
     case 'zoom-in': case 'zoom-out': case 'zoom-reset': case 'fullscreen': case 'devtools':
       return meadow.winAction(cmd);
@@ -295,6 +296,7 @@ function buildMoreMenu() {
     { label: 'Keyboard shortcuts', icon: 'keyboard', run: () => command('shortcuts') },
     { label: 'Compilers & runtimes', icon: 'code', run: () => command('tools') },
     { label: 'Open Meadow folder', icon: 'folder', run: () => command('app-folder') },
+    { label: 'Check for updates…', icon: 'download', run: () => command('check-updates') },
     { label: 'About Meadow', icon: 'info', run: () => command('about') },
     '-',
     { label: 'Settings', icon: 'sliders', kbd: 'Ctrl+,', run: () => command('settings') },
@@ -595,6 +597,8 @@ async function showSettings() {
     modelBtn.onclick = async () => { st = await meadow.aiSetModel(modelInput.value); render(`Model set to ${st.model}.`); refreshAfterSettings(); };
     keyInput.addEventListener('keydown', e => { if (e.key === 'Enter') saveBtn.click(); });
 
+    const autoUpd = h('input', { type: 'checkbox', checked: state.settings.autoUpdateCheck !== false });
+    autoUpd.addEventListener('change', async () => { state.settings.autoUpdateCheck = autoUpd.checked; await safely(() => meadow.setSettings({ autoUpdateCheck: autoUpd.checked })); });
     const themeSel = h('select', null,
       ['system', 'light', 'dark'].map(t => h('option', { value: t, selected: (state.settings.theme || 'system') === t }, t[0].toUpperCase() + t.slice(1))));
     themeSel.onchange = async () => { state.settings.theme = themeSel.value; applyTheme(); await safely(() => meadow.setSettings({ theme: themeSel.value })); };
@@ -617,8 +621,13 @@ async function showSettings() {
         '. Usage is billed to your OpenAI account. When you ask for an explanation, the question, your answer, the grading results and any reference solution are sent to OpenAI. Nothing is sent in Test mode.'),
       h('hr'),
       h('h3', null, 'Appearance'),
-      h('div', { class: 'settings-row' }, h('b', null, 'Theme'), h('div', { class: 'settings-ctl' }, themeSel))
+      h('div', { class: 'settings-row' }, h('b', null, 'Theme'), h('div', { class: 'settings-ctl' }, themeSel)),
+      h('hr'),
+      h('h3', null, 'Updates'),
+      h('div', { class: 'settings-row' }, h('b', null, 'Version'), h('div', { class: 'settings-ctl' }, h('span', { class: 'muted', id: 'updLine' }, 'Meadow'), h('button', { class: 'btn btn-outline btn-sm', onclick: () => { document.querySelector('.modal-back')?.remove(); checkForUpdatesNow(); } }, icon('download'), 'Check now'))),
+      h('div', { class: 'settings-row' }, h('span'), h('label', { class: 'check' }, autoUpd, ' Check for updates automatically (Meadow always asks before downloading or restarting)'))
     ].filter(Boolean));
+    meadow.updateStatus().then(us => { const el = content.querySelector('#updLine'); if (el) el.textContent = `Meadow ${us.current} · ${updateStatusLine(us)}`; }).catch(() => {});
     fancySelect(themeSel);
   };
   render();
@@ -1504,12 +1513,15 @@ function modal(title, content) {
 
 async function showAbout() {
   const info = await safely(() => meadow.appInfo()) || {};
+  const us = await meadow.updateStatus().catch(() => null);
   modal('About Meadow', h('div', { class: 'about' },
     h('img', { src: 'logo.svg', alt: '', class: 'about-logo' }),
     h('div', null,
       h('h3', null, 'Meadow ', h('span', { class: 'muted' }, info.version ? `v${info.version}` : '')),
       h('p', null, 'Offline practice for multiple-choice, fill-in, math and auto-graded coding questions, with notes, timed tests and an optional ChatGPT tutor.'),
+      us ? h('p', { class: 'muted small' }, updateStatusLine(us)) : null,
       h('div', { class: 'about-actions' },
+        h('button', { class: 'btn btn-primary btn-sm', onclick: () => { document.querySelector('.modal-back')?.remove(); checkForUpdatesNow(); } }, icon('download'), 'Check for updates'),
         h('button', { class: 'btn btn-outline btn-sm', onclick: () => command('guide', 'howto') }, icon('book'), 'How to make questions'),
         h('button', { class: 'btn btn-outline btn-sm', onclick: () => meadow.openAppFolder() }, icon('folder'), 'Open Meadow folder')))));
 }
@@ -1572,6 +1584,7 @@ darkQuery.addEventListener('change', () => { if ((state.settings.theme || 'syste
 $('#themeBtn').addEventListener('click', toggleTheme);
 
 // ---------------------------------------------------------------- start
+document.body.classList.add(`platform-${meadow.platform || 'win32'}`);
 (async function init() {
   $('#settingsBtn').replaceChildren(icon('sliders'));
   $('#navMore').replaceChildren(icon('menu'));

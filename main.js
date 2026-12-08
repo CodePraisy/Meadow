@@ -741,6 +741,7 @@ handle('settings:get', () => publicSettings());
 handle('settings:set', patch => {
   const s = store.settings();
   if (patch && (patch.theme === 'light' || patch.theme === 'dark' || patch.theme === 'system')) s.theme = patch.theme;
+  if (patch && typeof patch.autoUpdateCheck === 'boolean') s.autoUpdateCheck = patch.autoUpdateCheck;
   if (patch && Number.isFinite(patch.editorFontSize)) s.editorFontSize = Math.min(28, Math.max(10, patch.editorFontSize));
   store.save('settings', s);
   return publicSettings();
@@ -770,6 +771,78 @@ handle('win:titlebar', (color, symbolColor) => {
   return true;
 });
 
+// ---------- updates ----------
+// The installed app (Meadow-Setup) checks GitHub Releases for a newer version. It asks before
+// downloading, downloads in the background, and installs only when you click Restart (or the next
+// time you close Meadow). The portable exe and the source version don't update themselves.
+const UPDATE_EVERY_MS = 6 * 60 * 60 * 1000;
+let updater = null;
+const upd = { state: 'idle', current: app.getVersion(), version: null, notes: null, releaseDate: null, progress: null, error: null, reason: null, manual: false };
+function updSend() { if (win && !win.isDestroyed()) win.webContents.send('update', { ...upd }); }
+function updSet(patch) { Object.assign(upd, patch); updSend(); }
+function notesText(n) {
+  if (!n) return null;
+  const raw = Array.isArray(n) ? n.map(x => x.note || '').join('\n') : String(n);
+  return raw.replace(/<[^>]+>/g, ' ').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim().slice(0, 1200) || null;
+}
+function setupUpdater() {
+  const testFeed = !app.isPackaged && process.env.MEADOW_UPDATE_FEED; // for testing from the source folder
+  if (!app.isPackaged && !testFeed) { upd.state = 'unsupported'; upd.reason = 'source'; return; }
+  // macOS only installs signed updates, and the Mac builds aren't signed: Mac users download the new .dmg
+  if (process.platform !== 'win32') { upd.state = 'unsupported'; upd.reason = 'mac'; return; }
+  if (process.env.PORTABLE_EXECUTABLE_DIR) { upd.state = 'unsupported'; upd.reason = 'portable'; return; }
+  try {
+    ({ autoUpdater: updater } = require('electron-updater'));
+  } catch (e) { upd.state = 'unsupported'; upd.reason = 'missing'; return; }
+  updater.autoDownload = false;          // ask first
+  updater.autoInstallOnAppQuit = true;   // a downloaded update installs when you close Meadow
+  updater.allowPrerelease = false;
+  updater.logger = null;
+  if (testFeed) { updater.forceDevUpdateConfig = true; updater.setFeedURL({ provider: 'generic', url: testFeed }); }
+  updater.on('checking-for-update', () => updSet({ state: 'checking', error: null }));
+  updater.on('update-available', info => updSet({ state: 'available', version: info.version, notes: notesText(info.releaseNotes), releaseDate: info.releaseDate || null }));
+  updater.on('update-not-available', () => updSet({ state: 'none' }));
+  let lastSent = 0;
+  updater.on('download-progress', p => {
+    upd.state = 'downloading';
+    upd.progress = { percent: p.percent, transferred: p.transferred, total: p.total, bytesPerSecond: p.bytesPerSecond };
+    if (Date.now() - lastSent > 400 || p.percent >= 100) { lastSent = Date.now(); updSend(); }
+  });
+  updater.on('update-downloaded', info => updSet({ state: 'ready', version: info.version, progress: null }));
+  updater.on('error', e => {
+    const msg = String((e && e.message) || e).split('\n')[0].slice(0, 200);
+    // a failed background check stays quiet; a failed download or a check you asked for is shown
+    updSet({ state: upd.state === 'downloading' ? 'available' : 'error', error: /\b40[134]\b|Unable to find latest version|No published versions/i.test(msg) ? "Couldn't find a published Meadow release on GitHub. (Updates need a public release at github.com/CodePraisy/Meadow.)" : /ENOTFOUND|ENETUNREACH|EAI_AGAIN|ETIMEDOUT|ECONNRESET|net::/i.test(msg) ? "Couldn't reach the update server. Check your internet connection and try again." : msg });
+  });
+  setTimeout(() => checkForUpdates(false), 10000);
+  setInterval(() => checkForUpdates(false), UPDATE_EVERY_MS);
+}
+async function checkForUpdates(manual) {
+  if (!updater) return { ...upd };
+  if (['checking', 'downloading', 'ready'].includes(upd.state)) return { ...upd };
+  if (!manual && store.settings().autoUpdateCheck === false) return { ...upd };
+  upd.manual = !!manual;
+  try { await updater.checkForUpdates(); } catch (e) { /* reported through the 'error' event */ }
+  return { ...upd };
+}
+handle('update:status', () => ({ ...upd }));
+handle('update:check', () => checkForUpdates(true));
+handle('update:download', () => {
+  if (!updater) throw new Error('Updates work in the installed version of Meadow.');
+  if (upd.state !== 'available') throw new Error('There is no update to download.');
+  updSet({ state: 'downloading', progress: { percent: 0, transferred: 0, total: 0, bytesPerSecond: 0 }, error: null });
+  updater.downloadUpdate().catch(() => { /* reported through the 'error' event */ });
+  return { ...upd };
+});
+handle('update:install', () => {
+  if (!updater || upd.state !== 'ready') throw new Error('The update has not finished downloading yet.');
+  pauseAllTests();
+  store.flushAll();
+  // close, install quietly, and open Meadow again
+  setImmediate(() => updater.quitAndInstall(true, true));
+  return true;
+});
+
 // ---------- window & menu ----------
 
 function send(cmd, arg) { if (win) win.webContents.send('menu', cmd, arg); }
@@ -787,9 +860,11 @@ function createWindow() {
     minWidth: 900,
     minHeight: 600,
     title: 'Meadow',
-    icon: path.join(__dirname, 'build', 'icon.ico'),
-    titleBarStyle: 'hidden',
-    titleBarOverlay: TITLEBAR,
+    icon: path.join(__dirname, 'build', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
+    // the top bar is the title bar: Windows draws only min/max/close over it, macOS its traffic lights
+    ...(process.platform === 'darwin'
+      ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 14, y: 16 } }
+      : { titleBarStyle: 'hidden', titleBarOverlay: TITLEBAR }),
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#0b1120' : '#f5f7fb',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -822,6 +897,7 @@ else {
     store.init(app.getPath('userData'));
     buildMenu();
     createWindow();
+    setupUpdater();
   });
   app.on('before-quit', () => { pauseAllTests(); store.flushAll(); });
   app.on('window-all-closed', () => { pauseAllTests(); store.flushAll(); app.quit(); });

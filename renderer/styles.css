@@ -684,3 +684,17 @@ button.ai-chip:hover { background: var(--violet-soft); }
 [data-theme="dark"] .card-header.primary { background: color-mix(in srgb, var(--primary) 26%, var(--card)); border-color: color-mix(in srgb, var(--primary) 34%, var(--card)); color: #e5e9f0; }
 [data-theme="dark"] .card-header.success { background: color-mix(in srgb, var(--success) 26%, var(--card)); border-color: color-mix(in srgb, var(--success) 34%, var(--card)); color: #e5e9f0; }
 [data-theme="dark"] .card-header.secondary { background: var(--surface-3); border-color: var(--border); color: var(--text); }
+
+/* ---------- update button in the top bar ---------- */
+.update-pill { background: rgba(55, 178, 77, .18); color: #b2f2bb; margin-right: 6px; border-radius: 999px; height: 30px; padding: 0 12px; }
+.update-pill:hover { background: rgba(55, 178, 77, .28); color: #fff; }
+.update-pill.ready { background: #2f9e44; color: #fff; }
+.update-pill.ready:hover { background: #37b24d; }
+.update-pill.downloading { background: rgba(255, 255, 255, .08); color: #e2e8f0; font-variant-numeric: tabular-nums; }
+
+/* macOS: traffic lights on the left, nothing drawn on the right */
+.platform-darwin .topbar { padding-left: 84px; padding-right: 10px; }
+.update-pill.downloading { gap: 8px; cursor: default; }
+.upd-label { font-size: 13px; }
+.upd-bar { width: 96px; height: 6px; border-radius: 999px; background: rgba(255, 255, 255, .16); overflow: hidden; flex: none; }
+.upd-fill { display: block; height: 100%; width: 0; border-radius: 999px; background: linear-gradient(90deg, #40c057, #8ce99a); transition: width .35s ease; }

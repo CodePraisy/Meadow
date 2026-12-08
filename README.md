@@ -1,6 +1,20 @@
 # Meadow
 
-An offline Windows app for practising with your own question banks, in the style of PrairieLearn:
+[![Latest release](https://img.shields.io/github/v/release/CodePraisy/Meadow?label=download&color=1f7a55)](https://github.com/CodePraisy/Meadow/releases/latest)
+[![Build](https://github.com/CodePraisy/Meadow/actions/workflows/release.yml/badge.svg)](https://github.com/CodePraisy/Meadow/actions/workflows/release.yml)
+
+## Download
+
+| Computer | Download |
+|---|---|
+| **Windows** (recommended) | [**Meadow-Setup.exe**](https://github.com/CodePraisy/Meadow/releases/latest/download/Meadow-Setup.exe): installer, updates itself |
+| **Windows, no install** | [Meadow-Portable.exe](https://github.com/CodePraisy/Meadow/releases/latest/download/Meadow-Portable.exe): just run it |
+| **Mac, Apple Silicon** (M1 or newer) | [Meadow-mac-arm64.dmg](https://github.com/CodePraisy/Meadow/releases/latest/download/Meadow-mac-arm64.dmg) |
+| **Mac, Intel** | [Meadow-mac-x64.dmg](https://github.com/CodePraisy/Meadow/releases/latest/download/Meadow-mac-x64.dmg) |
+
+All versions are on the [Releases page](https://github.com/CodePraisy/Meadow/releases). Windows may show a SmartScreen warning because the app isn't code-signed: click **More info › Run anyway**. On a Mac, drag Meadow to Applications, then right-click it and choose **Open** the first time.
+
+An offline app (Windows and Mac) for practising with your own question banks, in the style of PrairieLearn:
 
 - **Multiple choice / select-all** (cross out choices you have ruled out; partial credit on or off per question, section or test), **type-in boxes** (text, numbers, several blanks) and **coding questions** with an editor for each file, a **Run** button and hidden auto-graded tests (Java, Python, JavaScript; C and C++ if installed)
 - **Save & Grade** or **Save only**, set per question
@@ -28,14 +42,18 @@ The key is encrypted with your Windows account and never shown in the app again,
 
 ## Install
 
-**Easiest:** download **Meadow-Setup-1.0.0.exe** (installer: choose a folder, adds Start-menu and desktop shortcuts, uninstall from Windows Settings) or **Meadow-Portable-1.0.0.exe** (no install, just run it) from the [Releases page](https://github.com/CodePraisy/Meadow/releases). Windows SmartScreen may warn because the app isn't code-signed: click *More info › Run anyway*.
+**Easiest:** use a download from the table at the top. The Windows installer lets you choose a folder, adds Start-menu and desktop shortcuts, and can be removed from Windows Settings › Apps.
+
+**Updates:** the installed Windows app checks GitHub for a new version when it starts (and every few hours). It asks before downloading, downloads in the background while you keep working, and only restarts when you click **Restart to update** (or installs by itself the next time you close Meadow). Check by hand with **☰ › Check for updates…**; turn automatic checks off in Settings. The portable and Mac versions don't update themselves: download the new file from the Releases page.
 
 **From the source code** (needs [Node.js](https://nodejs.org)):
 
 1. First time only: double-click **Install.bat** (or run `npm install`).
 2. Double-click **Start Meadow.bat** (or run `npm start`). To get a desktop icon, right-click **Create Desktop Shortcut.ps1** and choose *Run with PowerShell*.
 
-**Build the installers yourself:** run `npm run dist`. The installer and the portable exe appear in `dist/`. (`npm run icons` redraws the icons from `build/icon.svg`.)
+**Build it yourself:** `npm run dist` makes the Windows installer and portable exe in `dist/` (`npm run dist:mac` makes the Mac .dmg files, on a Mac). `npm run icons` redraws the icons from `build/icon.svg`.
+
+**Publishing a new version** (versions go 0.1.0, 0.1.1, 0.1.2…): run `npm version patch` and then `git push --follow-tags`. GitHub Actions (`.github/workflows/release.yml`) builds Windows and both Macs and publishes the release with all four downloads; installed copies of Meadow then offer the update.
 
 Your progress, settings and API key are stored in `%APPDATA%\Meadow`, so they carry over between the installed app and the source version, and survive uninstalling.
 

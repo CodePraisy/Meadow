@@ -8,6 +8,7 @@ const call = async (channel, ...args) => {
 };
 
 contextBridge.exposeInMainWorld('meadow', {
+  platform: process.platform,
   pickBank: kind => call('bank:pick', kind),
   loadBank: p => call('bank:load', p),
   loadSample: () => call('bank:loadSample'),
@@ -57,6 +58,11 @@ contextBridge.exposeInMainWorld('meadow', {
   openAppFolder: () => call('app:openFolder'),
   winAction: a => call('win:action', a),
   setTitleBar: (color, symbolColor) => call('win:titlebar', color, symbolColor),
+  updateStatus: () => call('update:status'),
+  updateCheck: () => call('update:check'),
+  updateDownload: () => call('update:download'),
+  updateInstall: () => call('update:install'),
+  onUpdate: fn => ipcRenderer.on('update', (_e, s) => fn(s)),
 
   onMenu: fn => ipcRenderer.on('menu', (_e, cmd, arg) => fn(cmd, arg))
 });

@@ -1,7 +1,7 @@
 {
   "name": "meadow-practice",
   "productName": "Meadow",
-  "version": "1.0.0",
+  "version": "0.1.0",
   "description": "Offline PrairieLearn-style practice app: MCQ, fill-in, and auto-graded coding questions with notes.",
   "main": "main.js",
   "scripts": {
@@ -9,10 +9,13 @@
     "icons": "electron build/make-icons.js",
     "dist": "electron-builder --win",
     "dist:installer": "electron-builder --win nsis",
-    "dist:portable": "electron-builder --win portable"
+    "dist:portable": "electron-builder --win portable",
+    "release": "electron-builder --win --publish always",
+    "dist:mac": "electron-builder --mac"
   },
   "license": "MIT",
   "dependencies": {
+    "electron-updater": "^6.8.11",
     "katex": "^0.19.1",
     "marked": "^18.4.1",
     "monaco-editor": "^0.58.0"
@@ -48,12 +51,13 @@
       "QUESTION_FORMAT.md",
       "README.md",
       "build/icon.ico",
-      "build/icon.png",
       "!**/*.map",
       "!**/*.d.ts",
       "!node_modules/monaco-editor/esm/**",
       "!node_modules/monaco-editor/dev/**",
-      "!node_modules/monaco-editor/min-maps/**"
+      "!node_modules/monaco-editor/min-maps/**",
+      "build/icon.png",
+      "build/icon@2x.png"
     ],
     "win": {
       "target": [
@@ -81,11 +85,38 @@
       "shortcutName": "Meadow",
       "installerIcon": "build/icon.ico",
       "uninstallerIcon": "build/icon.ico",
-      "artifactName": "Meadow-Setup-${version}.exe",
+      "artifactName": "Meadow-Setup.exe",
       "deleteAppDataOnUninstall": false
     },
     "portable": {
-      "artifactName": "Meadow-Portable-${version}.exe"
-    }
+      "artifactName": "Meadow-Portable.exe"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "CodePraisy",
+        "repo": "Meadow",
+        "releaseType": "release"
+      }
+    ],
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "category": "public.app-category.education",
+      "icon": "build/icon@2x.png",
+      "identity": null,
+      "artifactName": "Meadow-mac-${arch}.${ext}"
+    },
+    "dmg": {
+      "title": "Meadow ${version}"
+    },
+    "afterPack": "build/after-pack.js"
   }
 }

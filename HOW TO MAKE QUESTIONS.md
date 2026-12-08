@@ -23,6 +23,8 @@ This is the step-by-step guide. For every field and option, see **QUESTION_FORMA
 
 If you installed Meadow with **Meadow-Setup.exe**, open it from the Start menu or the desktop icon (the portable **Meadow-Portable.exe** just runs). From the source folder, double-click **Start Meadow.bat** (or run `npm start`); the first time, run **Install.bat** (or `npm install`) to download the parts it needs.
 
+Downloads for Windows (installer or portable) and Mac (Apple Silicon or Intel) are at the top of `README.md` and on the GitHub Releases page. The installed Windows app tells you when a new version is out, downloads it in the background if you say yes (hover the bar in the top bar to see the percent), and restarts only when you click **Restart to update**.
+
 The **Open bank** button (top right) opens banks and recent banks. The **☰** button next to it has everything else: notes, export, symbols, light/dark, zoom, the guides and keyboard shortcuts.
 
 To try things out, choose **Open bank › Open sample bank**. Every question type is in there; its files are in `samples/Sample Bank/` and make good templates.
