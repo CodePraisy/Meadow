@@ -59,8 +59,16 @@ function readFolderFiles(dir) {
   return out;
 }
 
+const DRAG_TYPES = ['drag', 'draganddrop', 'dragdrop', 'dragndrop', 'clickanddrag', 'clickdrag', 'order', 'ordering', 'reorder',
+  'sort', 'sorting', 'rank', 'ranking', 'sequence', 'parsons', 'match', 'matching', 'categorize', 'categorise', 'categories',
+  'group', 'grouping', 'groups', 'buckets', 'classify', 'dropzones'];
+const DROPDOWN_TYPES = ['dropdown', 'dropdowns', 'pulldown', 'selectmenu', 'menu', 'combo', 'combobox'];
+
 function normType(t) {
   const s = String(t || '').toLowerCase();
+  const letters = s.replace(/[^a-z]/g, '');
+  if (DRAG_TYPES.includes(letters)) return 'drag';
+  if (DROPDOWN_TYPES.includes(letters)) return 'text';
   if (['mcq', 'multiple-choice', 'multiplechoice', 'choice', 'checkbox', 'radio', 'select'].includes(s)) return 'mcq';
   if (['code', 'coding', 'program', 'programming'].includes(s)) return 'code';
   if (['text', 'input', 'fill', 'fill-in', 'short', 'short-answer', 'numeric', 'number', 'string', 'blank', 'blanks',
@@ -69,9 +77,30 @@ function normType(t) {
 }
 
 function inferType(info) {
+  if (info.pairs || info.matches || info.zones || info.categories || info.buckets || info.order || info.distractors) return 'drag';
   if (info.choices || info.options) return 'mcq';
   if (info.files || info.workspace || info.language || info.tests) return 'code';
   return 'text';
+}
+
+// "2", 2, "90s", "1.5 min", "1:30", "1h" -> milliseconds (bare numbers are minutes). null if not a time.
+function parseMinutes(v) {
+  if (v === undefined || v === null || v === false || v === '') return null;
+  if (typeof v === 'number') return Number.isFinite(v) && v > 0 ? Math.round(v * 60000) : null;
+  const s = String(v).trim().toLowerCase();
+  let m = s.match(/^(\d+):(\d{1,2})$/);
+  if (m) return (Number(m[1]) * 60 + Number(m[2])) * 1000 || null;
+  let ms = 0;
+  let any = false;
+  const re = /(\d+(?:\.\d+)?)\s*(h|hr|hrs|hours?|m|min|mins|minutes?|s|sec|secs|seconds?)?/g;
+  while ((m = re.exec(s))) {
+    if (!m[0].trim()) { re.lastIndex++; continue; }
+    const n = Number(m[1]);
+    const u = m[2] || 'm';
+    ms += n * (u[0] === 'h' ? 3600000 : u[0] === 's' ? 1000 : 60000);
+    any = true;
+  }
+  return any && ms > 0 ? Math.round(ms) : null;
 }
 
 function asArray(v) {
@@ -115,7 +144,21 @@ function normalizeMcq(info, defaults = {}) {
 
 function normalizeBlank(b, i) {
   const o = typeof b === 'string' ? { answers: [b] } : { ...b };
-  const answers = asArray(o.answers ?? o.answer).map(String);
+  const answers = asArray(o.answers ?? o.answer ?? o.correct).filter(a => typeof a !== 'boolean').map(String);
+  // Dropdown: the blank picks one of a fixed list. The answer may be the choice text, its position
+  // (0 = first) or letter (A = first), or "correct": true on the choice itself.
+  let choices = null;
+  const rawChoices = o.choices ?? o.options;
+  if (Array.isArray(rawChoices) && rawChoices.length) {
+    choices = rawChoices.map(c => (c && typeof c === 'object') ? String(c.text ?? c.label ?? '') : String(c));
+    rawChoices.forEach((c, k) => { if (c && typeof c === 'object' && c.correct) answers.push(choices[k]); });
+    for (let k = 0; k < answers.length; k++) {
+      const a = answers[k];
+      if (choices.includes(a)) continue;
+      if (/^\d+$/.test(a) && Number(a) < choices.length) answers[k] = choices[Number(a)];
+      else if (/^[A-Za-z]$/.test(a) && a.toUpperCase().charCodeAt(0) - 65 < choices.length) answers[k] = choices[a.toUpperCase().charCodeAt(0) - 65];
+    }
+  }
   let numeric = null;
   // numbers may be written as expressions in the bank too: "8pi/3", "sqrt(2)/2"
   const num = v => { const n = Number(v); return Number.isFinite(n) ? n : MeadowMath.constantValue(v); };
@@ -138,7 +181,8 @@ function normalizeBlank(b, i) {
     label: o.label ?? '',
     suffix: o.suffix ?? '',
     placeholder: o.placeholder ?? '',
-    multiline: !!o.multiline,
+    multiline: !choices && !!o.multiline,
+    choices,
     rows: o.rows || 6,
     width: o.width || null,
     answers,
@@ -164,11 +208,91 @@ function normalizeText(info) {
       math: info.math, vars: info.vars, upToConstant: info.upToConstant, type: info.type,
       label: info.label ?? 'Answer:', placeholder: info.placeholder, suffix: info.suffix,
       multiline: info.multiline ?? ['essay', 'long', 'free', 'free-response'].includes(String(info.type).toLowerCase()),
-      rows: info.rows, width: info.width, display: info.display
+      rows: info.rows, width: info.width, display: info.display,
+      choices: info.choices ?? info.options, correct: info.correct
     };
     blanks = [normalizeBlank(single, 0)];
   }
   return { blanks, gradable: blanks.every(b => b.gradable) };
+}
+
+// ---------------------------------------------------------------- click-and-drag
+// Three layouts, all graded by where each item ends up:
+//   order    "order": [...] (or "items") in the right order; shown shuffled, the student drags them into order.
+//   buckets  "zones"/"categories": [{ "label", "items": [...] }] or { "Label": [...] }; drag each item into its group.
+//   match    "pairs": [["left", "right"], ...] or [{ "left", "right" }]; drag each right-hand item onto its partner.
+// "distractors": extra items that belong nowhere (they should be left in the pool).
+function dragText(v) {
+  if (v && typeof v === 'object') return String(v.text ?? v.label ?? v.name ?? v.title ?? '');
+  return String(v ?? '');
+}
+
+function normalizeDrag(info, defaults = {}) {
+  const items = [];
+  const key = {};
+  const add = (v, zone) => {
+    const id = `i${items.length}`;
+    items.push({ id, text: dragText(v), feedback: (v && typeof v === 'object' && v.feedback) || '' });
+    key[id] = zone;
+    return id;
+  };
+  const zones = [];
+  const order = [];
+  let mode = 'zones';
+  let layout = 'buckets';
+  const pairs = info.pairs || info.matches;
+  let zoneSrc = info.zones || info.categories || info.groups || info.buckets || info.targets;
+  if (zoneSrc && !Array.isArray(zoneSrc) && typeof zoneSrc === 'object') zoneSrc = Object.entries(zoneSrc).map(([label, its]) => ({ label, items: its }));
+  if (Array.isArray(pairs) && pairs.length) {
+    layout = 'match';
+    pairs.forEach((p, k) => {
+      const left = Array.isArray(p) ? p[0] : (p.left ?? p.term ?? p.prompt ?? p.label ?? p.question);
+      const right = Array.isArray(p) ? p[1] : (p.right ?? p.match ?? p.answer ?? p.definition);
+      const zid = `z${k}`;
+      zones.push({ id: zid, label: dragText(left), capacity: 1 });
+      add(right, zid);
+    });
+  } else if (Array.isArray(zoneSrc) && zoneSrc.length) {
+    zoneSrc.forEach((z, k) => {
+      const zid = `z${k}`;
+      const obj = z && typeof z === 'object' ? z : { label: z };
+      const cap = obj.capacity ?? obj.max;
+      zones.push({ id: zid, label: dragText(obj.label ?? obj.name ?? obj.title ?? ''), capacity: cap ? Number(cap) : null });
+      for (const it of asArray(obj.items ?? obj.answers ?? obj.accepts)) add(it, zid);
+    });
+    // items may also be listed once with the group they belong to: "items": [{ "text", "zone": "Label" }]
+    if (Array.isArray(info.items)) {
+      for (const it of info.items) {
+        const want = it && typeof it === 'object' ? (it.zone ?? it.category ?? it.group ?? it.bucket) : undefined;
+        const z = want === undefined || want === null ? null
+          : zones.find(x => x.label === String(want)) || zones[Number(want)] || null;
+        add(it, z ? z.id : null);
+      }
+    }
+  } else {
+    mode = 'order';
+    layout = 'list';
+    for (const it of asArray(info.order ?? info.items ?? info.answer ?? info.answers)) order.push(add(it, 'answer'));
+  }
+  const nDistract = asArray(info.distractors ?? info.extras ?? info.extra).map(d => add(d, null)).length;
+  if (mode === 'order' && nDistract) layout = 'parsons';
+  const pc = parsePartialCredit(info.partialCredit) ?? parsePartialCredit(defaults.partialCredit) ?? 'net';
+  return {
+    mode, layout, items, zones, key, order,
+    partialCredit: pc,
+    poolLabel: info.poolLabel || '',
+    gradable: items.some(i => key[i.id] !== null)
+  };
+}
+
+// Stable shuffle (same order every time a question is opened) that never shows an ordering question already solved.
+function seededShuffle(arr, seedText) {
+  let h = 2166136261;
+  for (const ch of String(seedText)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); }
+  const rnd = () => { h ^= h << 13; h ^= h >>> 17; h ^= h << 5; return ((h >>> 0) % 1000003) / 1000003; };
+  const out = arr.slice();
+  for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }
+  return out;
 }
 
 function guessLanguage(files, info) {
@@ -300,13 +424,19 @@ function loadQuestion(entry, root, index, section, defaults = {}) {
     reveal: info.reveal || 'button', // 'button' | 'after-submit' | 'after-correct' | 'never'
     modeRaw: info.mode || info.grading || null
   };
+  // Pace: how long this question should take. On the question, or a default from the section / bank.
+  q.paceMs = parseMinutes(info.minutes ?? info.pace ?? info.paceMinutes ?? info.targetTime ?? info.timeTarget ?? info.expectedTime);
+  q.paceSource = q.paceMs ? 'question' : null;
+  if (!q.paceMs && defaults.minutesPerPoint) { q.paceMs = Math.round(Number(defaults.minutesPerPoint) * q.points * 60000) || null; q.paceSource = q.paceMs ? 'bank' : null; }
+  if (!q.paceMs && defaults.minutesPerQuestion) { q.paceMs = parseMinutes(defaults.minutesPerQuestion); q.paceSource = q.paceMs ? 'bank' : null; }
   if (!q.explanation && dir && exists(path.join(dir, 'explanation.md'))) q.explanation = fs.readFileSync(path.join(dir, 'explanation.md'), 'utf8');
 
   if (type === 'mcq') q.mcq = normalizeMcq(info, defaults);
   else if (type === 'text') q.text = normalizeText(info);
+  else if (type === 'drag') q.drag = normalizeDrag(info, defaults);
   else q.code = normalizeCode(info, dir);
 
-  const gradable = (q.mcq || q.text || q.code).gradable;
+  const gradable = (q.mcq || q.text || q.drag || q.code).gradable;
   const m = String(q.modeRaw || '').toLowerCase().replace(/[^a-z]/g, '');
   if (['save', 'saveonly', 'manual', 'ungraded'].includes(m)) q.mode = 'save';
   else if (['grade', 'saveandgrade', 'auto', 'graded'].includes(m)) q.mode = gradable ? 'grade' : 'save';
@@ -340,26 +470,36 @@ function loadBank(p) {
 
   // Build list of { entry, section }
   const entries = [];
+  // Shuffling (all off by default): a section's "shuffle": true mixes the questions inside it; the bank's
+  // "shuffleQuestions" (or "shuffle": true) mixes every section; "shuffleSections": true mixes the order of the sections.
+  const shuffleAll = isOn(manifest.shuffleQuestions ?? manifest.shuffle);
+  const sectionShuffle = [];
   if (Array.isArray(manifest.sections || manifest.zones)) {
-    for (const s of (manifest.sections || manifest.zones)) {
-      const defaults = { partialCredit: s.partialCredit ?? manifest.partialCredit };
-      for (const e of asArray(s.questions)) entries.push({ entry: (e && e.id && !e.type && !e.prompt && Object.keys(e).length <= 2) ? e.id : e, section: s.title || s.name || null, defaults });
-    }
+    (manifest.sections || manifest.zones).forEach((s, si) => {
+      const defaults = { partialCredit: s.partialCredit ?? manifest.partialCredit, ...paceDefaults(s, manifest) };
+      sectionShuffle[si] = s.shuffle !== undefined ? isOn(s.shuffle) : shuffleAll;
+      for (const e of asArray(s.questions)) entries.push({ entry: (e && e.id && !e.type && !e.prompt && Object.keys(e).length <= 2) ? e.id : e, section: s.title || s.name || null, sectionIndex: si, defaults });
+    });
   }
   if (Array.isArray(manifest.questions)) {
-    for (const e of manifest.questions) entries.push({ entry: e, section: null, defaults: { partialCredit: manifest.partialCredit } });
+    const si = sectionShuffle.length;
+    sectionShuffle[si] = shuffleAll;
+    for (const e of manifest.questions) entries.push({ entry: e, section: null, sectionIndex: si, defaults: { partialCredit: manifest.partialCredit, ...paceDefaults({}, manifest) } });
   }
   if (!entries.length && isDir(path.join(root, 'questions'))) {
     for (const name of fs.readdirSync(path.join(root, 'questions')).sort(naturalSort)) {
-      if (isDir(path.join(root, 'questions', name))) entries.push({ entry: name, section: null, defaults: { partialCredit: manifest.partialCredit } });
+      sectionShuffle[0] = shuffleAll;
+      if (isDir(path.join(root, 'questions', name))) entries.push({ entry: name, section: null, sectionIndex: 0, defaults: { partialCredit: manifest.partialCredit, ...paceDefaults({}, manifest) } });
     }
   }
 
   const questions = [];
   const errors = [];
-  entries.forEach(({ entry, section, defaults }, i) => {
+  entries.forEach(({ entry, section, sectionIndex, defaults }, i) => {
     try {
-      questions.push(loadQuestion(entry, root, questions.length, section, defaults));
+      const q = loadQuestion(entry, root, questions.length, section, defaults);
+      q.sectionIndex = sectionIndex ?? 0;
+      questions.push(q);
     } catch (e) {
       errors.push(e.message);
     }
@@ -372,6 +512,18 @@ function loadBank(p) {
     if (n) q.id = `${q.id}-${n + 1}`;
   }
 
+  // A time limit with no (or only some) question times: share the rest of the limit out by points. Rounded to 15 s.
+  const limitMs = manifest.timeLimitMinutes ? Number(manifest.timeLimitMinutes) * 60000 : 0;
+  if (manifest.pace === false) for (const q of questions) { q.paceMs = null; q.paceSource = null; }
+  else if (limitMs) {
+    const unset = questions.filter(q => !q.paceMs);
+    const left = limitMs - questions.reduce((s, q) => s + (q.paceMs || 0), 0);
+    const pts = unset.reduce((s, q) => s + Math.max(0, q.points), 0);
+    if (unset.length && left > 0) {
+      for (const q of unset) { q.paceMs = Math.max(15000, Math.round(left * (pts ? Math.max(0, q.points) / pts : 1 / unset.length) / 15000) * 15000); q.paceSource = 'timeLimit'; }
+    }
+  }
+
   const notesDirs = asArray(manifest.notes || 'notes').map(d => path.resolve(root, d)).filter(isDir);
   return {
     id: bankIdFor(p),
@@ -382,8 +534,33 @@ function loadBank(p) {
     timeLimitMinutes: manifest.timeLimitMinutes ? Number(manifest.timeLimitMinutes) : null,
     notesDirs,
     questions,
+    shuffle: { sections: sectionShuffle, sectionOrder: isOn(manifest.shuffleSections) },
     errors
   };
+}
+
+function isOn(v) { return v === true || ['true', 'yes', 'on', '1'].includes(String(v).toLowerCase()); }
+
+// Question order for one attempt: shuffled sections / questions use the attempt as the seed, so the order stays the
+// same while you work and changes with each new attempt. Sections stay together.
+function orderQuestions(bank, seed) {
+  const sh = bank.shuffle || {};
+  if (!sh.sectionOrder && !(sh.sections || []).some(Boolean)) return bank.questions;
+  const groups = [];
+  for (const q of bank.questions) {
+    const last = groups[groups.length - 1];
+    if (last && last.si === q.sectionIndex) last.qs.push(q); else groups.push({ si: q.sectionIndex, qs: [q] });
+  }
+  for (const g of groups) if (sh.sections[g.si]) g.qs = seededShuffle(g.qs, `${seed}|s${g.si}`);
+  const order = sh.sectionOrder ? seededShuffle(groups, `${seed}|sections`) : groups;
+  return order.flatMap(g => g.qs);
+}
+
+function paceDefaults(section, manifest) {
+  const pick = k => section[k] ?? manifest[k] ?? (manifest.pace && typeof manifest.pace === 'object' ? manifest.pace[k] : undefined);
+  let perQ = pick('minutesPerQuestion');
+  if (perQ === undefined && manifest.pace !== undefined && typeof manifest.pace !== 'object' && manifest.pace !== false && manifest.pace !== true) perQ = manifest.pace;
+  return { minutesPerQuestion: perQ, minutesPerPoint: pick('minutesPerPoint') };
 }
 
 // The data the renderer is allowed to see (no answer keys / hidden tests).
@@ -391,11 +568,26 @@ function publicQuestion(q) {
   const base = {
     id: q.id, index: q.index, section: q.section, title: q.title, topic: q.topic, tags: q.tags,
     type: q.type, prompt: q.prompt, baseUrl: pathToFileURL(q.baseDir + path.sep).href,
-    points: q.points, maxAttempts: q.maxAttempts, mode: q.mode, hint: q.hint, reveal: q.reveal,
-    hasAnswer: !!(q.referenceAnswer || q.explanation || (q.mcq && q.mcq.gradable) || (q.text && q.text.gradable) || (q.code && Object.keys(q.code.solution).length))
+    points: q.points, maxAttempts: q.maxAttempts, mode: q.mode, hint: q.hint, reveal: q.reveal, paceMs: q.paceMs || null, paceSource: q.paceSource,
+    hasAnswer: !!(q.referenceAnswer || q.explanation || (q.mcq && q.mcq.gradable) || (q.text && q.text.gradable) || (q.drag && q.drag.gradable) || (q.code && Object.keys(q.code.solution).length))
   };
   if (q.mcq) base.mcq = { multiple: q.mcq.multiple, partialCredit: q.mcq.partialCredit, shuffle: q.mcq.shuffle, choices: q.mcq.choices.map(c => ({ id: c.id, text: c.text })) };
-  if (q.text) base.text = { blanks: q.text.blanks.map(b => ({ id: b.id, label: b.label, suffix: b.suffix, placeholder: b.placeholder, multiline: b.multiline, rows: b.rows, width: b.width, numeric: !!b.numeric, math: b.math ? { vars: b.math.vars } : null })) };
+  if (q.text) base.text = { blanks: q.text.blanks.map(b => ({ id: b.id, label: b.label, suffix: b.suffix, placeholder: b.placeholder, multiline: b.multiline, rows: b.rows, width: b.width, numeric: !!b.numeric, math: b.math ? { vars: b.math.vars } : null, choices: b.choices })) };
+  if (q.drag) {
+    const d = q.drag;
+    let shown = seededShuffle(d.items, `${q.id}|${q.title}`);
+    if (d.mode === 'order' && d.order.length > 1) {
+      // don't hand out the answer: if the real items came out already in order, rotate them
+      const real = shown.filter(i => d.key[i.id] === 'answer').map(i => i.id);
+      if (real.join() === d.order.join()) shown = [...shown.slice(1), shown[0]];
+    }
+    base.drag = {
+      mode: d.mode, layout: d.layout, partialCredit: d.partialCredit, poolLabel: d.poolLabel,
+      items: shown.map(i => ({ id: i.id, text: i.text })),
+      zones: d.zones.map(z => ({ id: z.id, label: z.label, capacity: z.capacity })),
+      slots: d.order.length
+    };
+  }
   if (q.code) {
     base.code = {
       language: q.code.language,
@@ -410,4 +602,4 @@ function publicQuestion(q) {
   return base;
 }
 
-module.exports = { loadBank, publicQuestion, bankIdFor, readFolderFiles, LANG_BY_EXT };
+module.exports = { loadBank, publicQuestion, bankIdFor, readFolderFiles, LANG_BY_EXT, normalizeDrag, seededShuffle, parseMinutes, orderQuestions };

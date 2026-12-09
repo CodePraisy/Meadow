@@ -51,7 +51,7 @@ function fence(content, lang = '') {
 function describe(q, sub) {
   const out = [];
   out.push(`# Question: ${q.title}${q.topic ? ` (topic: ${q.topic})` : ''}`);
-  out.push(`Worth ${q.points} point(s). Type: ${q.type === 'code' ? `coding (${q.code.language})` : q.type === 'mcq' ? (q.mcq.multiple ? 'select all that apply' : 'multiple choice') : 'type-in'}.`);
+  out.push(`Worth ${q.points} point(s). Type: ${q.type === 'code' ? `coding (${q.code.language})` : q.type === 'mcq' ? (q.mcq.multiple ? 'select all that apply' : 'multiple choice') : q.type === 'drag' ? `click-and-drag (${{ list: 'put the items in order', parsons: 'build the answer from blocks, in order; some blocks are distractors', match: 'match each item to its partner', buckets: 'sort the items into groups' }[q.drag.layout]})` : q.text.blanks.every(b => b.choices) ? 'dropdown' : 'type-in'}.`);
   out.push('## Prompt', clip(q.prompt, 6000));
 
   const ans = sub.answer || {};
@@ -64,11 +64,33 @@ function describe(q, sub) {
     out.push('## Student answer');
     const marks = Object.fromEntries((sub.blanks || []).map(b => [b.id, b.correct]));
     for (const b of q.text.blanks) {
+      if (b.choices) out.push(`- dropdown options for ${b.label || 'this blank'}: ${b.choices.map(c => `"${c}"`).join(', ')}`);
       const key = b.numeric ? `${b.numeric.value}${b.numeric.tolerance ? ` (±${b.numeric.tolerance})` : ''}` : b.answers.length ? b.answers.map(a => `"${a}"`).join(' or ') : b.regex ? `pattern /${b.regex}/` : '(no answer key)';
       const v = ans.values?.[b.id] ?? '';
       out.push(`- ${b.label || 'Answer'} student wrote: ${b.multiline ? `\n${clip(v, 4000)}\n` : `"${v}"`}${b.id in marks ? (marks[b.id] ? ' (correct)' : ' (incorrect)') : ''}\n  accepted: ${key}`);
     }
     if (q.referenceAnswer) out.push('## Reference answer', clip(q.referenceAnswer, 4000));
+  } else if (q.type === 'drag') {
+    const d = q.drag;
+    const t = id => d.items.find(i => i.id === id)?.text ?? id;
+    const marks = Object.fromEntries((sub.items || []).map(i => [i.id, i.correct]));
+    const mark = id => (id in marks ? (marks[id] ? ' (right place)' : ' (wrong place)') : '');
+    if (d.mode === 'order') {
+      out.push('## Correct order', ...d.order.map((id, k) => `${k + 1}. ${t(id)}`));
+      const extra = d.items.filter(i => d.key[i.id] === null);
+      if (extra.length) out.push(`Distractors (should not be used): ${extra.map(i => `"${i.text}"`).join(', ')}`);
+      out.push('## Student order', ...((ans.order || []).length ? ans.order.map((id, k) => `${k + 1}. ${t(id)}${mark(id)}`) : ['(nothing placed)']));
+    } else {
+      out.push('## Correct placement');
+      for (const z of d.zones) out.push(`- ${z.label}: ${d.items.filter(i => d.key[i.id] === z.id).map(i => `"${i.text}"`).join(', ') || '(nothing)'}`);
+      const extra = d.items.filter(i => d.key[i.id] === null);
+      if (extra.length) out.push(`- belongs nowhere (leave out): ${extra.map(i => `"${i.text}"`).join(', ')}`);
+      out.push('## Student placement');
+      const placed = ans.placed || {};
+      for (const z of d.zones) out.push(`- ${z.label}: ${Object.keys(placed).filter(id => placed[id] === z.id).map(id => `"${t(id)}"${mark(id)}`).join(', ') || '(nothing)'}`);
+      const left = d.items.filter(i => !placed[i.id]);
+      if (left.length) out.push(`- left in the pool: ${left.map(i => `"${i.text}"`).join(', ')}`);
+    }
   } else {
     const files = ans.files || [];
     const graded = q.code.gradedFiles;

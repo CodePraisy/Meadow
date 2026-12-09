@@ -1,0 +1,41 @@
+{
+  "title": "Pick the running time",
+  "topic": "Complexity",
+  "type": "dropdown",
+  "points": 3,
+  "minutes": "1:30",
+  "prompt": "Choose the **average-case** running time of each operation.",
+  "blanks": [
+    {
+      "label": "`HashMap.get(key)`:",
+      "choices": [
+        "O(1)",
+        "O(log n)",
+        "O(n)",
+        "O(n log n)"
+      ],
+      "answer": "O(1)"
+    },
+    {
+      "label": "`TreeMap.put(key, value)`:",
+      "choices": [
+        "O(1)",
+        "O(log n)",
+        "O(n)",
+        "O(n log n)"
+      ],
+      "answer": "O(log n)"
+    },
+    {
+      "label": "`LinkedList.get(i)`:",
+      "choices": [
+        "O(1)",
+        "O(log n)",
+        "O(n)",
+        "O(n log n)"
+      ],
+      "answer": "C"
+    }
+  ],
+  "explanation": "Hashing jumps straight to a bucket ($O(1)$ on average). A `TreeMap` is a balanced search tree, so it walks one root-to-leaf path ($O(\\log n)$). A linked list has to step through $i$ nodes to reach index $i$ ($O(n)$)."
+}

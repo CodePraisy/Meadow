@@ -1,0 +1,17 @@
+{
+  "title": "Order the growth rates",
+  "topic": "Complexity",
+  "type": "order",
+  "points": 2,
+  "minutes": 1,
+  "prompt": "Drag the running times into order, from **slowest-growing** (top) to **fastest-growing** (bottom).",
+  "items": [
+    "$O(1)$",
+    "$O(\\log n)$",
+    "$O(n)$",
+    "$O(n \\log n)$",
+    "$O(n^2)$",
+    "$O(2^n)$"
+  ],
+  "explanation": "Constant < logarithmic < linear < linearithmic < quadratic < exponential. For large $n$, each one eventually dwarfs everything above it."
+}

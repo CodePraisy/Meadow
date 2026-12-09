@@ -1,0 +1,29 @@
+{
+  "title": "Match each structure to a use",
+  "topic": "Data structures",
+  "type": "match",
+  "points": 4,
+  "prompt": "Drag each use onto the data structure that fits it best. One use is left over.",
+  "pairs": [
+    [
+      "Stack",
+      "Undo in a text editor"
+    ],
+    [
+      "Queue",
+      "Jobs waiting for a printer"
+    ],
+    [
+      "Priority queue",
+      "Always handling the most urgent task next"
+    ],
+    [
+      "Hash map",
+      "Counting how often each word appears"
+    ]
+  ],
+  "distractors": [
+    "Finding the shortest word in a sorted list"
+  ],
+  "explanation": "Undo reverses the **most recent** action (last in, first out). A printer serves jobs **in arrival order** (first in, first out). A priority queue always hands back the highest-priority item. A hash map gives fast lookup by key, perfect for counters."
+}

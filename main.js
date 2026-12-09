@@ -273,6 +273,7 @@ async function gradeAnswer(q, answer) {
   const sub = {};
   if (q.type === 'mcq') Object.assign(sub, grade.gradeMcq(q, answer));
   else if (q.type === 'text') Object.assign(sub, grade.gradeText(q, answer));
+  else if (q.type === 'drag') Object.assign(sub, grade.gradeDrag(q, answer));
   else {
     const files = Object.fromEntries((answer.files || []).map(f => [f.name, f.content]));
     sub.result = await runner.gradeCode(q, files);
@@ -302,7 +303,8 @@ function summarize(bank) {
         : subs.some(s => s.graded) ? 'graded' : subs.length ? 'saved' : 'draft',
       best: qp && !locked ? qp.best : null,
       attempts: subs.filter(s => s.graded).length,
-      saves: subs.length
+      saves: subs.length,
+      timeMs: qp ? qp.timeMs || 0 : 0
     };
   });
 }
@@ -312,9 +314,10 @@ function publicBank(bank) {
     id: bank.id, path: bank.path, root: bank.root, title: bank.title, description: bank.description,
     timeLimitMinutes: bank.timeLimitMinutes, errors: bank.errors,
     isSample: path.resolve(bank.path) === path.resolve(SAMPLE_BANK),
-    questions: bank.questions.map(q => ({
-      id: q.id, index: q.index, title: q.title, topic: q.topic, type: q.type, points: q.points,
-      mode: q.mode, section: q.section, language: q.code ? q.code.language : null, math: !!(q.text && q.text.blanks.some(b => b.math || b.numeric))
+    shuffled: orderedQuestions(bank.id) !== bank.questions,
+    questions: orderedQuestions(bank.id).map((q, i) => ({
+      id: q.id, index: i, title: q.title, topic: q.topic, type: q.type, points: q.points,
+      mode: q.mode, section: q.section, language: q.code ? q.code.language : null, math: !!(q.text && q.text.blanks.some(b => b.math || b.numeric)), dropdown: !!(q.text && q.text.blanks.every(b => b.choices)), dragLayout: q.drag ? q.drag.layout : null, paceMs: q.paceMs || null
     })),
     summary: summarize(bank),
     modeInfo: modeInfo(bank.id),
@@ -342,6 +345,14 @@ function shouldReveal(q, qp) {
   return false;
 }
 
+// The questions in the order this attempt shows them (only differs when the bank shuffles).
+function orderedQuestions(bankId) {
+  const bank = getBank(bankId);
+  const mode = modeName(bankId);
+  const att = currentAttempt(bankId, mode);
+  return bankLib.orderQuestions(bank, `${bankId}|${mode}|${att ? `${att.n}|${att.startedAt || ''}` : 'none'}`);
+}
+
 function questionView(bankId, qid) {
   const bank = getBank(bankId);
   const q = getQuestion(bankId, qid);
@@ -361,11 +372,17 @@ function questionView(bankId, qid) {
   const revealed = !locked && (shouldReveal(q, qp) || (testOver(bankId) && qp.submissions.length > 0));
   return {
     question: view,
-    position: { index: q.index, total: bank.questions.length, prev: bank.questions[q.index - 1]?.id || null, next: bank.questions[q.index + 1]?.id || null },
+    position: (() => {
+      const list = orderedQuestions(bankId);
+      const i = list.indexOf(q);
+      view.index = i;
+      return { index: i, total: list.length, prev: list[i - 1]?.id || null, next: list[i + 1]?.id || null };
+    })(),
     modeInfo: mi,
     ai: aiStatus(),
     state: {
       draft: qp.draft,
+      timeMs: qp.timeMs || 0,
       submissions: qp.submissions.slice().reverse(),
       best: locked ? null : qp.best,
       gradedCount: graded,
@@ -463,7 +480,22 @@ handle('question:draft', async (bankId, qid, answer) => {
   return true;
 });
 
-handle('question:submit', async (bankId, qid, answer, wantGrade) => {
+// Time spent on a question: the renderer sends what it counted (only while the question is open, the window is
+// in front and the student is active). Stored per question; a test attempt keeps its own times.
+handle('question:time', async (bankId, qid, ms) => {
+  ms = Math.round(Number(ms));
+  if (!Number.isFinite(ms) || ms <= 0) return false;
+  ms = Math.min(ms, 120000); // one report never covers more than two minutes
+  if (testOver(bankId) || testNotStarted(bankId)) return false;
+  if (!getQuestion(bankId, qid)) return false;
+  const k = pkey(bankId);
+  const qp = store.questionProgress(k, qid);
+  qp.timeMs = (qp.timeMs || 0) + ms;
+  store.save(k, store.progress(k));
+  return qp.timeMs;
+});
+
+handle('question:submit', async (bankId, qid, answer, wantGrade, opts = {}) => {
   const q = getQuestion(bankId, qid);
   await expireIfDue(bankId);
   if (testNotStarted(bankId)) throw new Error('Start the test first (on the Assessment page).');
@@ -479,7 +511,13 @@ handle('question:submit', async (bankId, qid, answer, wantGrade) => {
   if (doGrade && q.maxAttempts && qp.submissions.filter(s => s.graded).length >= q.maxAttempts) {
     throw new Error('No graded attempts left for this question.');
   }
-  const sub = { id: Date.now().toString(36), time: new Date().toISOString(), answer, graded: doGrade };
+  const sub = { id: Date.now().toString(36), time: new Date().toISOString(), answer, graded: doGrade, timeMs: qp.timeMs || 0 };
+  // Autosave keeps one rolling saved answer instead of piling up submissions
+  if (opts && opts.auto && !doGrade) {
+    sub.autoSaved = true;
+    const last = qp.submissions[qp.submissions.length - 1];
+    if (last && last.autoSaved && !last.graded) qp.submissions.pop();
+  }
   if (doGrade) {
     Object.assign(sub, await gradeAnswer(q, answer));
     qp.best = Math.max(qp.best ?? 0, sub.score);
@@ -672,12 +710,29 @@ handle('bank:export', async bankId => {
   if (r.canceled || !r.filePath) return null;
   const format = r.filePath.toLowerCase().endsWith('.json') ? 'json' : 'md';
   const label = mi.attempt ? `${mi.mode} · attempt ${mi.attempt.n}${mi.attempt.timeLimitMin ? ` (${mi.attempt.timeLimitMin}-minute limit${mi.attempt.finishedBy === 'time' ? ', time ran out' : ''})` : ''}` : mi.mode;
-  const text = exporter.build(bank, store.progress(pkey(bankId)), label, testLocked(bankId), format);
+  const shown = { ...bank, questions: orderedQuestions(bankId).map((q, i) => ({ ...q, index: i })) };
+  const text = exporter.build(shown, store.progress(pkey(bankId)), label, testLocked(bankId), format);
   fs.writeFileSync(r.filePath, text, 'utf8');
   return r.filePath;
 });
 
 // (the window asks "are you sure" before calling these)
+// Reset Test mode: throw away the attempt in progress (all: every test attempt and its results).
+// The next attempt starts from "Ready to start" with a fresh clock and blank answers.
+handle('test:reset', async (bankId, opts = {}) => {
+  const idx = attemptsIndex(bankId);
+  const t = idx.test;
+  const open = openTestAttempt(bankId);
+  const drop = opts.all ? t.list.slice() : open ? [open] : [];
+  if (!drop.length) throw new Error('There is no test attempt to reset.');
+  clearTimeout(expiryTimers.get(bankId));
+  for (const a of drop) store.remove(a.key);
+  t.list = t.list.filter(a => !drop.includes(a));
+  t.current = t.list.length ? t.list[t.list.length - 1].n : 0;
+  saveAttempts(bankId, idx);
+  return publicBank(getBank(bankId));
+});
+
 handle('question:reset', async (bankId, qid) => {
   const k = pkey(bankId);
   const p = store.progress(k);
@@ -742,6 +797,8 @@ handle('settings:set', patch => {
   const s = store.settings();
   if (patch && (patch.theme === 'light' || patch.theme === 'dark' || patch.theme === 'system')) s.theme = patch.theme;
   if (patch && typeof patch.autoUpdateCheck === 'boolean') s.autoUpdateCheck = patch.autoUpdateCheck;
+  if (patch && typeof patch.showPace === 'boolean') s.showPace = patch.showPace;
+  if (patch && typeof patch.autoSave === 'boolean') s.autoSave = patch.autoSave;
   if (patch && Number.isFinite(patch.editorFontSize)) s.editorFontSize = Math.min(28, Math.max(10, patch.editorFontSize));
   store.save('settings', s);
   return publicSettings();

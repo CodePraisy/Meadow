@@ -16,8 +16,10 @@ All versions are on the [Releases page](https://github.com/CodePraisy/Meadow/rel
 
 An offline app (Windows and Mac) for practising with your own question banks, in the style of PrairieLearn:
 
-- **Multiple choice / select-all** (cross out choices you have ruled out; partial credit on or off per question, section or test), **type-in boxes** (text, numbers, several blanks) and **coding questions** with an editor for each file, a **Run** button and hidden auto-graded tests (Java, Python, JavaScript; C and C++ if installed)
-- **Save & Grade** or **Save only**, set per question
+- **Multiple choice / select-all** (cross out choices you have ruled out; partial credit on or off per question, section or test), **type-in boxes** (text, numbers, several blanks), **dropdowns**, **click-and-drag** (put in order, build code from blocks, sort into groups, match pairs; drag with the mouse or click to place) and **coding questions** with an editor for each file, a **Run** button and hidden auto-graded tests (Java, Python, JavaScript; C and C++ if installed)
+- **Save & Grade** or **Save only**, set per question, and an optional **Autosave** (off by default)
+- **Shuffle** questions within a section, or the sections themselves (off by default; a new order for each attempt)
+- **Time per question** is saved with your progress, and **pace**: give questions a target time (or let a time limit share itself out) and Meadow shows whether you are ahead or behind
 - Scores, every submission with its test results, the correct answer and explanations
 - **Notes** (Markdown with math, PDF, images, code) on their own page or in a side panel next to a question
 - **Math answers** (Calc 3 ready): formulas, vectors and plane equations are checked by value, so any equivalent form counts. Live preview under the box, and a **Σ symbols panel** (Ctrl+M) with Greek, calculus and vector symbols

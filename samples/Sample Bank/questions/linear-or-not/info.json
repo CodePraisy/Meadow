@@ -1,0 +1,21 @@
+{
+  "title": "Linear or not?",
+  "topic": "Data structures",
+  "type": "categorize",
+  "points": 3,
+  "prompt": "Sort each data structure into the right group.",
+  "zones": {
+    "Linear (one item after another)": [
+      "Array",
+      "Linked list",
+      "Stack",
+      "Queue"
+    ],
+    "Non-linear (branches or links)": [
+      "Binary search tree",
+      "Heap",
+      "Graph"
+    ]
+  },
+  "explanation": "Linear structures keep items in a single sequence. Trees, heaps and graphs let one item connect to several others."
+}

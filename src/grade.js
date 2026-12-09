@@ -76,6 +76,79 @@ function gradeText(q, answer) {
   return { score: total ? got / total : 0, blanks };
 }
 
+function lcsLength(a, b) {
+  const dp = Array(b.length + 1).fill(0);
+  for (let i = 1; i <= a.length; i++) {
+    let prev = 0;
+    for (let j = 1; j <= b.length; j++) {
+      const tmp = dp[j];
+      dp[j] = a[i - 1] === b[j - 1] ? prev + 1 : Math.max(dp[j], dp[j - 1]);
+      prev = tmp;
+    }
+  }
+  return dp[b.length];
+}
+
+// Click-and-drag. Ordering: partial credit is the longest run of items already in the right relative order
+// (so one misplaced item costs about one item), minus any distractor used. Groups/matching: each item placed
+// in its right spot earns a share, each item placed in a wrong spot takes one away (never below 0).
+function gradeDrag(q, answer) {
+  const d = q.drag;
+  const a = answer || {};
+  const known = new Set(d.items.map(i => i.id));
+  const fb = id => d.items.find(i => i.id === id)?.feedback || '';
+  // Items with the same text look identical, so they are interchangeable (e.g. two closing "}" lines).
+  const textOf = Object.fromEntries(d.items.map(i => [i.id, i.text.trim()]));
+  if (d.mode === 'order') {
+    const got = (Array.isArray(a.order) ? a.order : []).filter(id => known.has(id));
+    const want = d.order.map(id => textOf[id]);
+    const have = got.map(id => textOf[id]);
+    const exact = have.length === want.length && have.every((t, k) => t === want[k]);
+    // used items beyond what the answer needs (distractors, or one copy too many)
+    const need = {};
+    for (const t of want) need[t] = (need[t] || 0) + 1;
+    let extra = 0;
+    for (const t of have) { if (need[t] > 0) need[t]--; else extra++; }
+    let score;
+    if (exact) score = 1;
+    else if (d.partialCredit === 'none') score = 0;
+    else if (d.partialCredit === 'each') {
+      const n = Math.max(want.length, have.length);
+      score = n ? have.filter((t, k) => want[k] === t).length / n : 0;
+    } else score = want.length ? Math.max(0, (lcsLength(have, want) - extra) / want.length) : 0;
+    return { score, items: got.map((id, k) => ({ id, correct: want[k] === have[k], feedback: fb(id) })) };
+  }
+  const zoneIds = new Set(d.zones.map(z => z.id));
+  const placed = {};
+  for (const [id, z] of Object.entries(a.placed || {})) if (known.has(id) && zoneIds.has(z)) placed[id] = z;
+  // per text: how many belong in each zone (null = nowhere); placed items use up those slots in turn
+  const slots = {};
+  for (const i of d.items) {
+    const k = `${textOf[i.id]}\u0000${d.key[i.id]}`;
+    slots[k] = (slots[k] || 0) + 1;
+  }
+  const marks = {};
+  for (const [id, z] of Object.entries(placed)) {
+    const k = `${textOf[id]}\u0000${z}`;
+    marks[id] = slots[k] > 0;
+    if (marks[id]) slots[k]--;
+  }
+  const realCount = d.items.filter(i => d.key[i.id] !== null).length;
+  const hits = Object.values(marks).filter(Boolean).length;
+  const wrong = Object.values(marks).length - hits;
+  let leftOk = 0; // items correctly left out
+  for (const i of d.items) {
+    if (placed[i.id]) continue;
+    const k = `${textOf[i.id]}\u0000null`;
+    if (slots[k] > 0) { slots[k]--; leftOk++; }
+  }
+  let score;
+  if (d.partialCredit === 'each') score = d.items.length ? (hits + leftOk) / d.items.length : 0;
+  else if (d.partialCredit === 'none') score = hits === realCount && wrong === 0 ? 1 : 0;
+  else score = realCount ? Math.max(0, (hits - wrong) / realCount) : 0;
+  return { score, items: Object.entries(placed).map(([id, z]) => ({ id, zone: z, correct: marks[id], feedback: fb(id) })) };
+}
+
 // What to show in the "Correct answer" panel.
 function correctAnswer(q) {
   const out = { explanation: q.explanation || '', referenceAnswer: q.referenceAnswer || '' };
@@ -87,8 +160,15 @@ function correctAnswer(q) {
       answer: b.display ?? (b.answers[0] ?? (b.numeric ? String(b.numeric.value) : (b.regex ? `pattern: ${b.regex}` : '')))
     }));
   }
+  if (q.drag) {
+    const d = q.drag;
+    out.drag = d.mode === 'order' ? { order: d.order }
+      : { zones: Object.fromEntries(d.zones.map(z => [z.id, d.items.filter(i => d.key[i.id] === z.id).map(i => i.id)])) };
+    out.drag.items = Object.fromEntries(d.items.map(i => [i.id, i.text]));
+    out.drag.distractors = d.items.filter(i => d.key[i.id] === null).map(i => i.id);
+  }
   if (q.code) out.solutionFiles = Object.entries(q.code.solution).map(([name, content]) => ({ name, content }));
   return out;
 }
 
-module.exports = { gradeMcq, gradeText, correctAnswer, checkBlank, parseNumber };
+module.exports = { gradeMcq, gradeText, gradeDrag, correctAnswer, checkBlank, parseNumber };

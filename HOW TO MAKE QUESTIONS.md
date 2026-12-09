@@ -10,12 +10,15 @@ This is the step-by-step guide. For every field and option, see **QUESTION_FORMA
 4. [Writing prompts: Markdown, code and math](#4-writing-prompts-markdown-code-and-math)
 5. [Adding images](#5-adding-images)
 6. [Multiple choice and select-all](#6-multiple-choice-and-select-all)
-7. [Type-in boxes](#7-type-in-boxes)
-8. [Save-only (written) questions](#8-save-only-written-questions)
-9. [Coding questions, step by step](#9-coding-questions-step-by-step)
-10. [Notes](#10-notes)
-11. [Testing your questions and fixing errors](#11-testing-your-questions-and-fixing-errors)
-12. [Sharing a bank, and making one with AI](#12-sharing-a-bank-and-making-one-with-ai)
+7. [Type-in boxes](#7-type-in-boxes) (and dropdowns)
+8. [Click-and-drag questions](#8-click-and-drag-questions)
+9. [Save-only (written) questions](#9-save-only-written-questions)
+10. [Coding questions, step by step](#10-coding-questions-step-by-step)
+11. [Notes](#11-notes)
+12. [Testing your questions and fixing errors](#12-testing-your-questions-and-fixing-errors)
+13. [Sharing a bank, and making one with AI](#13-sharing-a-bank-and-making-one-with-ai)
+14. [Pace: how long each question should take](#14-pace-how-long-each-question-should-take)
+15. [Practice mode, Test mode, the AI tutor and exporting](#15-practice-mode-test-mode-the-ai-tutor-and-exporting)
 
 ---
 
@@ -65,10 +68,28 @@ Both can hold every question type, so you can switch later. **New bank from temp
       "type": "text",
       "prompt": "What is `1010` in binary, written in decimal?",
       "numeric": 10
+    },
+    {
+      "id": "q3",
+      "title": "Queue speed",
+      "type": "dropdown",
+      "prompt": "How long does adding to the back of a queue take?",
+      "choices": ["O(1)", "O(log n)", "O(n)"],
+      "answer": "O(1)"
+    },
+    {
+      "id": "q4",
+      "title": "Stack steps",
+      "type": "order",
+      "minutes": 2,
+      "prompt": "Put the steps of popping a stack in order.",
+      "items": ["Check the stack isn't empty", "Read the top item", "Move the top down one", "Return the item"]
     }
   ]
 }
 ```
+
+That is four kinds of question: multiple choice, a type-in number, a dropdown and a click-and-drag ordering. `"minutes": 2` on the last one is its **pace** target (section 14).
 
 3. In Meadow: **Open bank › Open bank file**, then pick the file.
 4. Edit the file, save it, and press **F5** in Meadow to reload. Your answers are kept.
@@ -81,6 +102,30 @@ Both can hold every question type, so you can switch later. **New bank from temp
 - Every question needs its own `id`. If you change an `id`, the saved progress for that question goes away.
 
 If a question has a mistake, Meadow still opens the rest and shows a red box naming the file and line.
+
+### Shuffling questions and sections
+
+Questions appear in the order you list them. To mix them up (**off by default**):
+
+```json
+{
+  "title": "Week 3 Quiz",
+  "shuffleSections": true,
+  "sections": [
+    { "title": "Warm-up", "shuffle": true, "questions": [ ... ] },
+    { "title": "Coding", "questions": [ ... ] }
+  ]
+}
+```
+
+- `"shuffle": true` on a **section**: the questions inside that section come in a random order. Other sections keep their order.
+- `"shuffleQuestions": true` on the **bank** (or `"shuffle": true` on the bank): every section is shuffled. A section can still say `"shuffle": false` to keep its order.
+- `"shuffleSections": true` on the **bank**: the sections themselves come in a random order. The questions in each section stay together.
+- In a bank with no sections, `"shuffleQuestions": true` shuffles the whole list.
+
+The order is picked once per **attempt**: it stays the same while you work (and after reloading), and each new practice or test attempt gets a new order. Question numbers follow the order you see. The overview says "shuffled for this attempt".
+
+This is different from `"shuffle": true` on a multiple-choice question, which shuffles its **choices** (section 6).
 
 ## 4. Writing prompts: Markdown, code and math
 
@@ -280,7 +325,86 @@ Students can't type `∫`, `∂`, `∑` or `≤` in a math box. They type the fi
 
 Tip: if a variable name has more than one letter (like `rate`), list it so `rate` isn't read as `r·a·t·e`: `"math": { "vars": ["rate"] }`.
 
-## 8. Save-only (written) questions
+### Dropdown menus
+
+A dropdown is a blank where the student picks from a list instead of typing. Give the blank a `choices` list:
+
+```json
+{
+  "id": "pick-runtime",
+  "title": "Pick the running time",
+  "type": "dropdown",
+  "prompt": "Choose the average-case running time of each operation.",
+  "blanks": [
+    { "label": "`HashMap.get`:", "choices": ["O(1)", "O(log n)", "O(n)"], "answer": "O(1)" },
+    { "label": "`TreeMap.put`:", "choices": ["O(1)", "O(log n)", "O(n)"], "answer": "B" }
+  ]
+}
+```
+
+- `answer` can be the choice's text, its letter (`"B"` = second) or its number (`1` = second, counting from 0). You can also write `{ "text": "O(log n)", "correct": true }` inside `choices`.
+- For one dropdown, skip `blanks` and put `choices` and `answer` on the question itself.
+- Dropdowns can sit next to normal type-in boxes in the same question: only blanks with `choices` become dropdowns.
+- Options are plain text (no `$math$`). Each dropdown is worth an equal share unless you give blanks a `weight`.
+
+## 8. Click-and-drag questions
+
+Students drag items with the mouse, or click an item and then click where it goes. There are four kinds. Use `"type": "drag"` (or the more specific names below); Meadow works out the kind from the fields you give.
+
+**Put in order** (`"type": "order"`): list the items in the **right** order. Meadow shows them shuffled.
+
+```json
+{
+  "id": "growth",
+  "title": "Order the growth rates",
+  "type": "order",
+  "prompt": "Slowest-growing at the top.",
+  "items": ["$O(1)$", "$O(\\log n)$", "$O(n)$", "$O(n^2)$"]
+}
+```
+
+**Build an answer from blocks** (Parsons problems): an ordering question with `distractors`. Students drag the blocks they need into **Your answer**, in order, and leave the distractors out.
+
+```json
+{
+  "type": "order",
+  "items": ["`int total = 0;`", "`for (int x : arr) {`", "`total += x;`", "`}`", "`return total;`"],
+  "distractors": ["`return x;`"]
+}
+```
+
+**Sort into groups** (`"type": "categorize"`): name each group and list what goes in it.
+
+```json
+{
+  "type": "categorize",
+  "zones": {
+    "Linear": ["Array", "Stack", "Queue"],
+    "Non-linear": ["Tree", "Graph"]
+  },
+  "distractors": ["Not a data structure"]
+}
+```
+
+**Match pairs** (`"type": "match"`): each pair is `[left, right]`. The left side stays put; students drag each right-hand item onto its partner. Add `distractors` for extra right-hand items that match nothing.
+
+```json
+{
+  "type": "match",
+  "pairs": [["Stack", "Undo"], ["Queue", "Printer jobs"]],
+  "distractors": ["Sorting a list"]
+}
+```
+
+**Scoring** (`"partialCredit"`):
+
+- default: each item in its right place earns a share; each item in a wrong place (or a distractor that was used) takes a share away, never below 0. For ordering, one item out of place costs about one share.
+- `"each"`: every item is scored on its own, including distractors left out.
+- `false`: all or nothing.
+
+Items, group names and pairs can use Markdown, `code` and `$math$`. Students can also use the keyboard: **Enter** picks an item up, **Enter** on a box puts it there, **↑/↓** reorders a list, **Delete** sends an item back.
+
+## 9. Save-only (written) questions
 
 These have no answer key. The student presses **Save**, then can view your reference answer.
 
@@ -301,7 +425,7 @@ These have no answer key. The student presses **Save**, then can view your refer
 
 **Save & Grade vs. Save only.** Questions with an answer key or tests get both buttons: **Save & Grade** scores the answer, and **Save only** keeps it without using an attempt. Questions with `"mode": "save"` or no key get just **Save**.
 
-## 9. Coding questions, step by step
+## 10. Coding questions, step by step
 
 A coding question has:
 
@@ -477,7 +601,7 @@ Writing Java inside JSON strings by hand is fiddly (every newline is `\n`, every
 - Write it as a folder bank, which needs no escaping.
 - Write a small builder script like `practice-tests/build-practice-test.js`, which keeps the Java readable and writes the JSON for you (`node build-practice-test.js`).
 
-## 10. Notes
+## 11. Notes
 
 - **Folder bank:** drop files into the `notes/` folder.
 - **Single-file bank:** make a `notes/` folder next to the `.json` file.
@@ -487,7 +611,7 @@ Open notes on the **Notes** page or beside a question with **Ctrl+B**. Markdown,
 
 Notes in Markdown can include images (`![](diagram.png)`, relative to the note) and math, just like prompts.
 
-## 11. Testing your questions and fixing errors
+## 12. Testing your questions and fixing errors
 
 - **F5** reloads the bank after every edit.
 - A **red box** on the overview lists questions that failed to load, with the file and the JSON error position.
@@ -496,23 +620,65 @@ Notes in Markdown can include images (`![](diagram.png)`, relative to the note) 
 - **☰ menu › Compilers & runtimes** shows whether Java and Python were found.
 - **Reset question** (on the question page) and **Reset all progress** (on the overview) let you test from a clean start.
 
-## 12. Sharing a bank, and making one with AI
+## 13. Sharing a bank, and making one with AI
 
 **To share:** zip the bank folder, or the `.json` file together with its `images/` and `notes/` folders. The other person unzips it and opens it in Meadow. Progress is stored on each computer separately, in `%APPDATA%\Meadow`.
 
 **To have an AI write a bank:** give it **QUESTION_FORMAT.md** and ask, for example:
 
-> Using this format, make a Meadow practice test as a single JSON file on *binary search trees*: 5 multiple choice, 2 select-all, 3 type-in (use `numeric` where possible), 2 Java coding questions using the Grader test harness (each with `Solution.java`, `Main.java`, hidden `Tests.java` and a `solution`), and 1 essay with `mode: "save"` and a `referenceAnswer`. Give each question a unique `id`, `points`, `topic` and an `explanation`. Double every backslash in LaTeX.
+> Using this format, make a Meadow practice test as a single JSON file on *binary search trees*: 5 multiple choice, 2 select-all, 2 dropdown, 3 click-and-drag (one ordering, one sort-into-groups, one matching), 3 type-in (use `numeric` where possible), 2 Java coding questions using the Grader test harness (each with `Solution.java`, `Main.java`, hidden `Tests.java` and a `solution`), and 1 essay with `mode: "save"` and a `referenceAnswer`. Give each question a unique `id`, `points`, `topic` and an `explanation`. Double every backslash in LaTeX.
 
 Then open it, press **Save & Grade** with each solution pasted in, and make sure everything scores 100%.
 
-## 13. Practice mode, Test mode, the AI tutor and exporting
+## 14. Pace: how long each question should take
+
+Meadow always records how long you spend on each question (only while the question is open, Meadow is in front, and you have touched the mouse or keyboard in the last 3 minutes). Give questions a target time and Meadow also tells you whether you are **ahead or behind pace**.
+
+**Set a target on a question** with `minutes`:
+
+```json
+{ "id": "q4", "title": "Stack steps", "type": "order", "minutes": 2, ... }
+```
+
+Any of these work: `2`, `"2"`, `"1.5"`, `"90s"`, `"1:30"`, `"2 min"`, `"1h"`. A bare number is minutes.
+
+**Or set one default for the whole bank** (or one section), so you don't have to write it on every question:
+
+```json
+{
+  "title": "Week 3 Quiz",
+  "minutesPerQuestion": 2,
+  "sections": [
+    { "title": "Coding", "minutesPerPoint": 1.5, "questions": [ ... ] }
+  ]
+}
+```
+
+- `minutesPerQuestion`: every question gets this target.
+- `minutesPerPoint`: the target is points × this, so a 10-point question gets 15 minutes at `1.5`.
+- A `minutes` on the question always wins over the defaults. A section's setting wins over the bank's.
+
+**With a time limit, pace is automatic.** If the bank has `timeLimitMinutes`, every question with no target gets a share of the time limit by points (after taking away the questions that have their own `minutes`). A 60-minute test worth 30 points gives a 2-point question 4 minutes.
+
+To turn pace off for a bank, add `"pace": false`. Each student can also hide it in **Settings › Show pace**.
+
+**What you see:**
+
+- On a question: time spent and the target (`1m 20s / 2m 00s`), a bar that turns amber near the target and red past it, and "40s left for this question" or "30s over target".
+- **Overall pace** (on the question page and the overview): each question you've answered earns its target time; one you're still on earns up to its target. If that adds up to more than the time you've actually spent, you're **ahead**; less, you're **behind**.
+- The overview's **Time** column shows time spent / target for every question, in amber when over. Exports include both.
+- In Test mode each attempt keeps its own times.
+
+## 15. Practice mode, Test mode, the AI tutor and exporting
 
 Every bank's overview page has a **Mode** switch:
 
 - **Practice**: hints, notes, "Show correct answer" and the AI tutor are all available. Untick **Show my scores** to hide grades until you click *Reveal this score*. Tick **AI explains wrong answers automatically** to get an explanation as soon as an answer is wrong.
 - **Test**: click **Start attempt** after choosing a **time limit** (type minutes, use a quick pick, or tick *No time limit*; the bank's `timeLimitMinutes` is suggested). A countdown shows in the top bar, turns red in the last 5 minutes and warns you at 5 and 1 minutes. The clock only runs while you are in the test: it **pauses** when you switch to Practice, go to the home page, open another bank or close Meadow, and the top bar shows *paused*. Click the paused clock to go back; it starts again from where it stopped. When it reaches 0, your last saved answers (and anything typed but not saved) are graded automatically. During the test there are no hints, notes, answers or AI. Answers are only saved. When you click **Finish test & see results**, everything is graded at once and you can review it (the AI tutor turns back on for the review). Every attempt is kept: the **Test attempts** table shows each one with its time limit, how long it took and its score. Click **Review** to look back at one. When an attempt is finished, choose a time limit again and click **Start attempt N** to try again.
 - **Attempts in Practice**: click **New practice attempt** to start over with blank answers. Your earlier practice attempts are kept, and **Open** switches back to one. Practice and test attempts are separate. The **Study timer…** button gives you a simple countdown for practice that grades nothing.
+- **Reset test**: while a test attempt is running, **Reset test** (on the Mode card, and in the button row above the question list) throws that attempt away: its saved answers and its clock are deleted and you are back at *Ready to start*. When no attempt is running, **Clear test history** deletes every finished test attempt. Practice answers are never touched.
+- **Autosave** (off by default): tick **Autosave** under any question, on the Mode card, or in **Settings**. Your answer is then saved (like pressing **Save**, never graded) a few seconds after you stop changing it and when you move to another question. Autosaves replace each other, so your list of submissions doesn't fill up; **Save & Grade** still works as usual. Handy in Test mode, where your last *saved* answer is what gets graded.
+- **Time and pace**: see section 14.
 
 **AI tutor:** click the **Settings** button in the top bar (the sliders icon, or Ctrl+,), paste an OpenAI API key and click **Save key** (see *ChatGPT tutor: getting an API key* in `README.md`). Under each graded submission, click **Explain my mistake**. You get a short, bullet-point explanation of why your answer is wrong and why the right answer is right, and you can ask follow-up questions. The key is encrypted and never shown again.
 

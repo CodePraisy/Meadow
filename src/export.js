@@ -34,18 +34,24 @@ function collect(bank, progress, mode, locked) {
       grading: q.mode === 'grade' ? 'save-and-grade' : 'save-only',
       prompt: q.prompt,
       choices: q.mcq ? q.mcq.choices.map((c, i) => ({ id: c.id, letter: LETTERS[i], text: c.text })) : undefined,
-      blanks: q.text ? q.text.blanks.map(b => ({ id: b.id, label: b.label })) : undefined,
+      blanks: q.text ? q.text.blanks.map(b => ({ id: b.id, label: b.label, choices: b.choices || undefined })) : undefined,
+      drag: q.drag ? { layout: q.drag.layout, items: Object.fromEntries(q.drag.items.map(i => [i.id, i.text])), zones: Object.fromEntries(q.drag.zones.map(z => [z.id, z.label])) } : undefined,
       score: showScores && qp.best !== null && qp.best !== undefined ? { fraction: qp.best, points: r2(qp.best * q.points), outOf: q.points } : null,
+      timeSpent: fmtTime(qp.timeMs || 0),
+      timeSpentSeconds: Math.round((qp.timeMs || 0) / 1000),
+      targetTime: q.paceMs ? fmtTime(q.paceMs) : undefined,
       status: !subs.length ? (qp.draft ? 'draft only' : 'not answered') : subs.some(s => s.graded) ? 'graded' : 'saved',
       unsubmittedDraft: !latest && qp.draft ? qp.draft : undefined,
       submissions: subs.map(s => ({
         number: s.number,
         time: s.time,
+        timeOnQuestion: s.timeMs !== undefined ? fmtTime(s.timeMs) : undefined,
         graded: !!s.graded && showScores,
         score: showScores && s.graded ? { fraction: s.score, points: s.earned, outOf: s.max } : null,
         answer: s.answer,
         choiceResults: showScores ? s.choices : undefined,
         blankResults: showScores ? s.blanks : undefined,
+        itemResults: showScores ? s.items : undefined,
         codeResult: showScores && s.result ? {
           testPoints: { earned: s.result.earned, max: s.result.max },
           compileError: s.result.compileError || undefined,
@@ -70,6 +76,12 @@ function collect(bank, progress, mode, locked) {
   };
 }
 
+function fmtTime(ms) {
+  const sec = Math.round((ms || 0) / 1000);
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+  return h ? `${h}h ${m}m` : m ? `${m}m ${String(s).padStart(2, '0')}s` : `${s}s`;
+}
+
 function answerMarkdown(q, s, data) {
   const lines = [];
   const a = s.answer || {};
@@ -89,6 +101,16 @@ function answerMarkdown(q, s, data) {
       const mark = b.id in res ? (res[b.id] ? ' ✔' : ' ✘') : '';
       if (String(v).includes('\n') || String(v).length > 120) lines.push(`${b.label ? `**${b.label}**` : ''}${mark}`, '', quoteBlock(v || '(empty)'));
       else lines.push(`- ${b.label ? `${b.label} ` : ''}\`${v || '(empty)'}\`${mark}`);
+    }
+  } else if (q.type === 'drag') {
+    const res = Object.fromEntries((s.itemResults || []).map(i => [i.id, i.correct]));
+    const t = id => `${data.drag.items[id] ?? id}${id in res ? (res[id] ? ' ✔' : ' ✘') : ''}`;
+    if (Array.isArray(a.order)) {
+      if (!a.order.length) lines.push('_(nothing placed)_');
+      a.order.forEach((id, k) => lines.push(`${k + 1}. ${t(id)}`));
+    } else {
+      const placed = a.placed || {};
+      for (const [zid, label] of Object.entries(data.drag.zones)) lines.push(`- **${label}:** ${Object.keys(placed).filter(id => placed[id] === zid).map(t).join(', ') || '_(empty)_'}`);
     }
   } else {
     for (const f of a.files || []) lines.push(`**${f.name}**`, '', fence(f.content, q.language || ''), '');
@@ -111,6 +133,11 @@ function correctMarkdown(q, ca) {
     for (const c of q.choices.filter(x => ca.correctChoices.includes(x.id))) lines.push(`- (${c.letter}) ${c.text}`);
   }
   if (ca.blanks && ca.blanks.some(b => b.answer)) for (const b of ca.blanks) lines.push(`- ${b.label ? `${b.label} ` : ''}\`${b.answer}\``);
+  if (ca.drag) {
+    if (ca.drag.order) ca.drag.order.forEach((id, k) => lines.push(`${k + 1}. ${ca.drag.items[id]}`));
+    else for (const [zid, ids] of Object.entries(ca.drag.zones)) lines.push(`- **${q.drag.zones[zid]}:** ${ids.map(id => ca.drag.items[id]).join(', ') || '_(nothing)_'}`);
+    if (ca.drag.distractors?.length) lines.push(`- _Not used:_ ${ca.drag.distractors.map(id => ca.drag.items[id]).join(', ')}`);
+  }
   if (ca.referenceAnswer) lines.push('', '**Reference answer:**', '', ca.referenceAnswer);
   for (const f of ca.solutionFiles || []) lines.push('', `**${f.name}** (solution)`, '', fence(f.content, q.language || ''));
   if (ca.explanation) lines.push('', `**Explanation:** ${ca.explanation}`);
@@ -124,8 +151,8 @@ function toMarkdown(data) {
   L.push(`- **Mode:** ${data.mode}`);
   if (data.totals.earned !== null) L.push(`- **Score:** ${data.totals.earned}/${data.totals.outOf} (${pct(data.totals.fraction)})`);
   L.push('');
-  L.push('| # | Question | Status | Score |', '|---|---|---|---|');
-  for (const q of data.questions) L.push(`| Q${q.number} | ${q.title.replace(/\|/g, '\\|')} | ${q.status} | ${q.score ? `${q.score.points}/${q.score.outOf}` : '—'} |`);
+  L.push('| # | Question | Status | Score | Time |', '|---|---|---|---|---|');
+  for (const q of data.questions) L.push(`| Q${q.number} | ${q.title.replace(/\|/g, '\\|')} | ${q.status} | ${q.score ? `${q.score.points}/${q.score.outOf}` : '—'} | ${q.timeSpentSeconds ? q.timeSpent : '—'}${q.targetTime ? ` / ${q.targetTime}` : ''} |`);
   L.push('');
   let section;
   for (const q of data.questions) {

@@ -431,6 +431,7 @@ function buildModeCard(b) {
       h('div', { class: 'mode-opts' },
         cb('Show my scores', 'showScores', 'Turn off to practise without seeing grades'),
         cb('AI explains wrong answers automatically', 'autoExplain', 'After a wrong Save & Grade, ask ChatGPT why'),
+        autoSaveToggle(),
         ai.hasKey
           ? h('span', { class: 'ai-chip ok', title: 'Change in Settings' }, icon('sparkle'), `ChatGPT connected · ${ai.model}`)
           : h('button', { class: 'ai-chip', onclick: showSettings }, icon('sparkle'), 'Add a ChatGPT key to turn on the AI tutor')));
@@ -444,6 +445,8 @@ function buildModeCard(b) {
       h('div', null, h('b', null, `Attempt ${a.n} in progress. `), h('span', { class: 'muted' }, 'No hints, notes, correct answers or AI. Each question has a Save answer button; your last saved answer is graded when you finish.')),
       h('div', { class: 'mode-opts' },
         h('button', { class: 'btn btn-primary', onclick: doFinishTest }, icon('check'), 'Finish test & see results'),
+        h('button', { class: 'btn btn-danger-outline', onclick: () => doResetTest(false), title: 'Throw this attempt away and start again' }, icon('reload'), 'Reset test'),
+        autoSaveToggle(),
         h('span', { class: 'muted small' }, `Started ${timeAgo(a.startedAt)}`),
         m.openTest ? h('span', { class: 'time-left' }, clockText(m.openTest.clock)) : null,
         a.timeLimitMin ? null : h('span', { class: 'muted small' }, 'No time limit'),
@@ -597,6 +600,10 @@ async function showSettings() {
     modelBtn.onclick = async () => { st = await meadow.aiSetModel(modelInput.value); render(`Model set to ${st.model}.`); refreshAfterSettings(); };
     keyInput.addEventListener('keydown', e => { if (e.key === 'Enter') saveBtn.click(); });
 
+    const autoSaveBox = h('input', { type: 'checkbox', 'data-autosave': '1', checked: autoSaveOn() });
+    autoSaveBox.addEventListener('change', () => setAutoSave(autoSaveBox.checked));
+    const paceBox = h('input', { type: 'checkbox', checked: state.settings.showPace !== false });
+    paceBox.addEventListener('change', async () => { state.settings.showPace = paceBox.checked; await safely(() => meadow.setSettings({ showPace: paceBox.checked })); });
     const autoUpd = h('input', { type: 'checkbox', checked: state.settings.autoUpdateCheck !== false });
     autoUpd.addEventListener('change', async () => { state.settings.autoUpdateCheck = autoUpd.checked; await safely(() => meadow.setSettings({ autoUpdateCheck: autoUpd.checked })); });
     const themeSel = h('select', null,
@@ -625,6 +632,8 @@ async function showSettings() {
       h('hr'),
       h('h3', null, 'Updates'),
       h('div', { class: 'settings-row' }, h('b', null, 'Version'), h('div', { class: 'settings-ctl' }, h('span', { class: 'muted', id: 'updLine' }, 'Meadow'), h('button', { class: 'btn btn-outline btn-sm', onclick: () => { document.querySelector('.modal-back')?.remove(); checkForUpdatesNow(); } }, icon('download'), 'Check now'))),
+      h('div', { class: 'settings-row' }, h('span'), h('label', { class: 'check' }, autoSaveBox, ' Autosave answers (saves your answer a few seconds after you stop changing it, and when you move to another question)')),
+      h('div', { class: 'settings-row' }, h('span'), h('label', { class: 'check' }, paceBox, ' Show pace (ahead or behind the time each question should take, when the bank sets one)')),
       h('div', { class: 'settings-row' }, h('span'), h('label', { class: 'check' }, autoUpd, ' Check for updates automatically (Meadow always asks before downloading or restarting)'))
     ].filter(Boolean));
     meadow.updateStatus().then(us => { const el = content.querySelector('#updLine'); if (el) el.textContent = `Meadow ${us.current} · ${updateStatusLine(us)}`; }).catch(() => {});
@@ -645,6 +654,8 @@ async function refreshAfterSettings() {
 }
 
 async function showOverview() {
+  autoSaveNow();
+  autoSaveDirty = false;
   disposeEditors();
   await refreshSummary();
   const b = state.bank;
@@ -662,14 +673,16 @@ async function showOverview() {
   const rows = [];
   let lastSection;
   for (const q of b.questions) {
-    if (q.section && q.section !== lastSection) { rows.push(h('tr', { class: 'section' }, h('td', { colspan: 6 }, q.section))); lastSection = q.section; }
-    const typeLabel = q.type === 'code' ? (q.language || 'code') : q.type === 'mcq' ? 'choice' : q.math ? 'math' : 'text';
+    if (q.section && q.section !== lastSection) { rows.push(h('tr', { class: 'section' }, h('td', { colspan: 7 }, q.section))); lastSection = q.section; }
+    const typeLabel = q.type === 'code' ? (q.language || 'code') : q.type === 'mcq' ? 'choice' : q.type === 'drag' ? ({ list: 'order', parsons: 'order', match: 'match', buckets: 'groups' }[q.dragLayout] || 'drag') : q.dropdown ? 'dropdown' : q.math ? 'math' : 'text';
     rows.push(h('tr', { class: 'q-row' + (testNotStarted() ? ' disabled' : ''), onclick: () => showQuestion(q.id) },
       h('td', { class: 'num' }, `Q${q.index + 1}`),
       h('td', null, h('a', { href: '#', onclick: e => e.preventDefault() }, q.title)),
       h('td', null, h('span', { class: `type-chip ${q.type}` }, typeLabel), q.mode === 'save' ? h('span', { class: 'muted small' }, '  save only') : null),
       h('td', { class: 'muted small' }, q.topic || ''),
       h('td', null, showSc ? statusCell(sums[q.id]) : statusCell(sums[q.id] && { ...sums[q.id], status: sums[q.id].status === 'graded' ? 'saved' : sums[q.id].status })),
+      h('td', { class: 'right small nowrap ' + (paceOn() && q.paceMs && (sums[q.id]?.timeMs || 0) > q.paceMs ? 'pace-over' : 'muted') },
+        sums[q.id]?.timeMs >= 1000 ? fmtSpent(sums[q.id].timeMs) : '—', paceOn() && q.paceMs ? h('span', { class: 'muted' }, ` / ${fmtSpent(q.paceMs)}`) : null),
       h('td', { class: 'right' }, showSc ? `${fmt((sums[q.id]?.best || 0) * q.points)}/${q.points}` : `—/${q.points}`)
     ));
   }
@@ -681,7 +694,9 @@ async function showOverview() {
       h('div', { class: 'grow' },
         h('h1', null, b.title),
         b.description ? md(b.description, null) : null,
-        h('div', { class: 'muted small' }, `${b.questions.length} questions · ${answered} attempted`)
+        h('div', { class: 'muted small' }, `${b.questions.length} questions · ${answered} attempted`, b.shuffled ? ' · shuffled for this attempt' : '',
+          (() => { const t = b.summary.reduce((s, x) => s + (x.timeMs || 0), 0); return t >= 60000 ? ` · ${fmtSpent(t)} spent` : ''; })(),
+          paceOn() ? [' ', pacePill(overallPace(), true)] : null)
       ),
       h('div', { class: 'scorebox' },
         h('div', { class: 'muted small' }, 'Total score'),
@@ -708,12 +723,16 @@ async function showOverview() {
           const r = await safely(() => meadow.resetAll(b.id));
           if (r) { state.bank = r; showOverview(); }
         } }, icon('trash'), `Clear practice attempt ${modeOf().attempt?.n ?? 1}`)
-        : null
+        : modeOf().openTest
+          ? h('button', { class: 'btn btn-danger-outline', onclick: () => doResetTest(false) }, icon('reload'), `Reset test (attempt ${modeOf().attempt?.n ?? 1})`)
+          : (b.attempts?.list || []).length
+            ? h('button', { class: 'btn btn-danger-outline', onclick: () => doResetTest(true) }, icon('trash'), 'Clear test history')
+            : null
     ),
     h('div', { class: 'card' },
       b.questions.length
         ? h('table', { class: 'qtable' },
-          h('thead', null, h('tr', null, h('th', null, ''), h('th', null, 'Question'), h('th', null, 'Type'), h('th', null, 'Topic'), h('th', null, 'Status'), h('th', { class: 'right' }, 'Points'))),
+          h('thead', null, h('tr', null, h('th', null, ''), h('th', null, 'Question'), h('th', null, 'Type'), h('th', null, 'Topic'), h('th', null, 'Status'), h('th', { class: 'right', title: 'Time spent on each question' }, 'Time'), h('th', { class: 'right' }, 'Points'))),
           h('tbody', null, rows))
         : h('div', { class: 'empty' }, 'This bank has no questions yet. Add folders under questions/ or list them in bank.json, then press F5.')
     )
@@ -735,12 +754,14 @@ function currentAnswer() {
     view.querySelectorAll('[data-blank]').forEach(el => { values[el.dataset.blank] = el.value; });
     return { values };
   }
+  if (q.type === 'drag') return view.querySelector('.drag-area')?._getAnswer() || {};
   return { files: state.editors.map(e => ({ name: e.name, content: e.editor.getValue() })) };
 }
 
 const saveDraftSoon = debounce(() => {
   if (state.view !== 'question' || !state.qv) return;
   meadow.saveDraft(state.bank.id, state.qid, currentAnswer()).catch(() => {});
+  autoSaveSoon();
 }, 700);
 
 const PC_RULES = {
@@ -803,7 +824,22 @@ function buildMcq(q, draft) {
 
 function buildText(q, draft) {
   const vals = draft?.values || {};
-  return h('div', { class: 'answer-area' }, q.text.blanks.map(b => {
+  return h('div', { class: 'answer-area' + (q.text.blanks.every(b => b.choices) ? ' dd-grid' : '') }, q.text.blanks.map(b => {
+    if (b.choices) {
+      const cur = vals[b.id] ?? '';
+      const sel = h('select', { 'data-blank': b.id, 'aria-label': b.label || 'Answer' },
+        h('option', { value: '', selected: !cur }, 'Select…'),
+        b.choices.map(c => h('option', { value: c, selected: c === cur }, c)));
+      sel.addEventListener('change', saveDraftSoon);
+      const holder = h('span', { class: 'dd-holder' }, sel);
+      fancySelect(sel);
+      holder.querySelector('.fselect').classList.add('dd-select');
+      return h('div', { class: 'blank dropdown' },
+        h('label', { class: 'blabel' }, b.label ? md(b.label, q.baseUrl) : ''),
+        holder,
+        h('span', { class: 'dd-suffix' }, b.suffix ? md(b.suffix, q.baseUrl) : ''),
+        h('span', { class: 'mark', 'data-mark': b.id }));
+    }
     const field = b.multiline
       ? h('textarea', { 'data-blank': b.id, rows: b.rows, placeholder: b.placeholder || '', value: vals[b.id] ?? '', spellcheck: true })
       : h('input', { type: 'text', class: b.math ? 'math-input' : null, 'data-blank': b.id, placeholder: b.placeholder || (b.math ? 'e.g. 2xy + sin(z), ⟨1, 2, 3⟩' : b.numeric ? 'number (π, √, fractions ok)' : ''), value: vals[b.id] ?? '', spellcheck: false, autocomplete: 'off', style: b.width ? { width: b.width } : null });
@@ -908,6 +944,9 @@ async function doRun() {
 }
 
 async function showQuestion(qid) {
+  flushQTime();
+  autoSaveNow();
+  autoSaveDirty = false;
   if (testNotStarted()) { toast('Start the test first: pick a time limit and click Start attempt.'); return; }
   disposeEditors();
   const qv = await safely(() => meadow.getQuestion(state.bank.id, qid));
@@ -920,7 +959,7 @@ async function showQuestion(qid) {
   const q = qv.question;
   const draft = qv.state.draft;
 
-  const answer = q.type === 'mcq' ? buildMcq(q, draft) : q.type === 'text' ? buildText(q, draft) : buildCode(q, draft);
+  const answer = q.type === 'mcq' ? buildMcq(q, draft) : q.type === 'text' ? buildText(q, draft) : q.type === 'drag' ? buildDrag(q, draft) : buildCode(q, draft);
   const footer = h('div', { class: 'card-footer', id: 'qfooter' });
   const qcard = h('div', { class: 'card' },
     h('div', { class: 'card-header primary' },
@@ -969,6 +1008,7 @@ function renderQuestionState() {
     info = 'This question is saved but not auto-graded.';
   }
   footer.append(h('span', { class: 'grow' }));
+  if (!st.finished) footer.append(autoSaveToggle(true), h('span', { class: 'muted small autosave-status', id: 'autosaveStatus' }));
   footer.append(h('span', { class: 'muted small' }, info));
 
   // correct answer
@@ -994,13 +1034,17 @@ function renderQuestionState() {
           h('button', { class: 'btn btn-outline', disabled: !position.prev, onclick: () => showQuestion(position.prev), title: 'Alt+←' }, icon('chevLeft'), 'Previous'),
           h('button', { class: 'btn btn-outline', disabled: !position.next, onclick: () => showQuestion(position.next), title: 'Alt+→' }, 'Next', icon('chevRight'))
         ),
-        h('div', { class: 'side-row' }, h('span', { class: 'muted' }, 'Type'), h('span', null, q.type === 'code' ? `Coding (${q.code.language})` : q.type === 'mcq' ? (q.mcq.multiple ? 'Select all' : 'Multiple choice') : 'Type-in')),
+        h('div', { class: 'side-row' }, h('span', { class: 'muted' }, 'Type'), h('span', null, q.type === 'code' ? `Coding (${q.code.language})` : q.type === 'mcq' ? (q.mcq.multiple ? 'Select all' : 'Multiple choice') : q.type === 'drag' ? ({ list: 'Put in order', parsons: 'Build the answer', match: 'Matching' }[q.drag.layout] || 'Sort into groups') : q.text.blanks.every(b => b.choices) ? 'Dropdown' : 'Type-in')),
         h('div', { class: 'side-row' }, h('span', { class: 'muted' }, 'Grading'), h('span', null, st.locked ? 'Graded at the end' : q.mode === 'grade' ? 'Save & Grade' : 'Save only')),
         h('div', { class: 'side-row' }, h('span', { class: 'muted' }, st.finished ? 'Test score' : 'Best score'),
           st.best === null ? h('span', { class: 'muted' }, st.locked ? 'hidden' : '—')
             : !scoresVisible() ? h('span', { class: 'muted' }, 'hidden')
               : h('span', null, `${fmt(st.best * q.points)}/${q.points}  `, scoreBadge(st.best))),
-        h('div', { class: 'side-row' }, h('span', { class: 'muted' }, 'Submissions'), h('span', null, String(st.submissions.length)))
+        h('div', { class: 'side-row' }, h('span', { class: 'muted' }, 'Submissions'), h('span', null, String(st.submissions.length))),
+        h('div', { class: 'side-row', title: 'Counted while this question is open, Meadow is in front and you are active. Saved with your progress.' },
+          h('span', { class: 'muted' }, 'Time on question'), h('span', null, h('span', { id: 'qTimeVal' }, fmtSpent(qTimeShown(), true)), paceOn() && q.paceMs ? h('span', { class: 'muted' }, ` / ${fmtSpent(q.paceMs)}`) : null)),
+        paceOn() && q.paceMs ? h('div', { class: 'pace-box', id: 'qPace', title: paceTip(q) }) : null,
+        paceOn() ? h('div', { class: 'side-row' }, h('span', { class: 'muted' }, 'Overall pace'), h('span', { id: 'qPaceAll' })) : null
       )
     ),
     h('div', { class: 'card side-card' },
@@ -1055,6 +1099,10 @@ function buildCorrectAnswer(q, ca) {
         b.math ? answerDisplay(b.answer) : h('code', { style: { fontSize: '15px' } }, b.answer)))));
     }
   }
+  if (q.type === 'drag' && ca.drag) {
+    body.append(dragSummary(q, ca.drag, null, ca.drag.items));
+    if (ca.drag.distractors?.length) body.append(h('div', { class: 'muted small', style: { marginTop: '8px' } }, 'Not used: ', ca.drag.distractors.map(id => ca.drag.items[id]).join(' · ')));
+  }
   if (ca.referenceAnswer) body.append(h('div', null, h('div', { class: 'muted small', style: { marginBottom: '6px' } }, 'Reference answer'), md(ca.referenceAnswer, q.baseUrl)));
   if (ca.solutionFiles && ca.solutionFiles.length) {
     for (const f of ca.solutionFiles) {
@@ -1073,14 +1121,14 @@ const shownAnswers = new Set(); // ...and questions whose correct answer the use
 
 function buildSubmission(q, s, number, open) {
   const hideScore = s.graded && !scoresVisible() && !revealedSubs.has(s.id);
-  if (hideScore) s = { ...s, choices: undefined, blanks: undefined, result: s.result ? { ...s.result, hidden: true } : undefined };
+  if (hideScore) s = { ...s, choices: undefined, blanks: undefined, items: undefined, result: s.result ? { ...s.result, hidden: true } : undefined };
   const body = h('div', { class: 'card-body' });
   const toggle = h('button', { class: 'btn btn-outline btn-sm' }, open ? 'Hide ▴' : 'Show ▾');
   body.hidden = !open;
   toggle.addEventListener('click', () => { body.hidden = !body.hidden; toggle.textContent = body.hidden ? 'Show ▾' : 'Hide ▴'; });
   const locked = state.qv.state.locked;
   const header = h('div', { class: 'card-header' },
-    h('div', { class: 'grow' }, h('div', null, `Submitted answer ${number}`), h('div', { class: 'muted sub-meta' }, `${s.graded ? 'graded' : 'saved'} at ${timeAgo(s.time)}`)),
+    h('div', { class: 'grow' }, h('div', null, `Submitted answer ${number}`), h('div', { class: 'muted sub-meta' }, `${s.graded ? 'graded' : s.autoSaved ? 'autosaved' : 'saved'} at ${timeAgo(s.time)}${s.timeMs >= 1000 ? ` · after ${fmtSpent(s.timeMs)} on this question` : ''}`)),
     hideScore ? h('span', { class: 'badge badge-secondary' }, 'graded · score hidden')
       : locked ? h('span', { class: 'badge badge-info' }, 'saved for grading') : scoreBadge(s.score, s.graded),
     toggle);
@@ -1120,6 +1168,11 @@ function buildSubmission(q, s, number, open) {
             : h('code', { style: { fontSize: '15px' } }, v || '(empty)'),
         s.graded && b.id in marks ? h('span', { class: 'mark ' + (marks[b.id] ? 'ok' : 'bad') }, marks[b.id] ? '✓ correct' : '✗ incorrect') : null));
     }
+  } else if (q.type === 'drag') {
+    const marks = s.graded && s.items ? Object.fromEntries(s.items.map(i => [i.id, i.correct])) : null;
+    body.append(dragSummary(q, q.drag.mode === 'order' ? { order: s.answer?.order || [] } : dragZonesOf(q, s.answer), marks));
+    const fbs = (s.items || []).filter(i => i.feedback);
+    if (fbs.length) body.append(h('div', { style: { marginTop: '8px' } }, fbs.map(i => h('div', { class: 'cfeedback' }, `${q.drag.items.find(x => x.id === i.id)?.text}: ${i.feedback}`))));
   } else {
     if (s.graded && s.result && !s.result.hidden) body.append(...codeResult(s.result));
     const files = s.answer?.files || [];
@@ -1251,10 +1304,13 @@ async function doSubmit(wantGrade) {
   if (wantGrade && q.mode !== 'grade') wantGrade = false;
   if (wantGrade && state.qv.state.attemptsLeft === 0) return toast('No graded attempts left.', true);
   submitting = true;
+  clearTimeout(autoSaveTimer);
+  autoSaveDirty = false;
   const btn = $(wantGrade ? '#gradeBtn' : '#saveBtn');
   const label = btn?.textContent;
   if (btn) { btn.disabled = true; btn.innerHTML = ''; btn.append(h('span', { class: 'spinner' }), wantGrade ? (q.type === 'code' ? ' Grading…' : ' Grading…') : ' Saving…'); }
   try {
+    await flushQTime();
     const qv = await safely(() => meadow.submit(state.bank.id, q.id, currentAnswer(), wantGrade));
     if (qv && state.qid === q.id) {
       state.qv = qv;
@@ -1602,3 +1658,189 @@ document.body.classList.add(`platform-${meadow.platform || 'win32'}`);
   }
   showHome();
 })();
+
+// ---------------------------------------------------------------- time per question
+// Counts once a second while a question is open, Meadow is the active window and the student has moved the
+// mouse, typed or scrolled in the last 3 minutes. Sent to main every 15 s, on switching questions and on submit.
+const qTime = { key: null, pending: 0, last: Date.now(), sentAt: Date.now(), activeAt: Date.now() };
+for (const ev of ['pointerdown', 'pointermove', 'keydown', 'wheel']) window.addEventListener(ev, () => { qTime.activeAt = Date.now(); }, { passive: true, capture: true });
+
+function fmtSpent(ms, withSeconds) {
+  const sec = Math.floor((ms || 0) / 1000);
+  const hh = Math.floor(sec / 3600), mm = Math.floor((sec % 3600) / 60), ss = sec % 60;
+  if (hh) return `${hh}h ${mm}m`;
+  if (mm) return withSeconds || mm < 10 ? `${mm}m ${String(ss).padStart(2, '0')}s` : `${mm}m`;
+  return `${ss}s`;
+}
+
+function qTimeShown() {
+  const base = state.qv?.state?.timeMs || 0;
+  return base + (qTime.key === `${state.bank?.id}|${state.qid}` ? qTime.pending : 0);
+}
+
+function qTimeCounting() {
+  return state.view === 'question' && !!state.qv && !state.qv.state.finished && document.visibilityState === 'visible' &&
+    document.hasFocus() && Date.now() - qTime.activeAt < 180000 && !document.querySelector('.modal-back');
+}
+
+function flushQTime() {
+  const ms = Math.round(qTime.pending);
+  qTime.sentAt = Date.now();
+  if (!qTime.key || ms < 250) return Promise.resolve();
+  const [bankId, qid] = qTime.key.split('|');
+  qTime.pending = 0;
+  if (state.qv && state.qv.question.id === qid && state.bank?.id === bankId) state.qv.state.timeMs = (state.qv.state.timeMs || 0) + ms;
+  return meadow.questionTime(bankId, qid, ms).catch(() => {});
+}
+
+setInterval(() => {
+  const now = Date.now();
+  const dt = Math.min(now - qTime.last, 2000);
+  qTime.last = now;
+  const key = state.view === 'question' && state.qv ? `${state.bank?.id}|${state.qid}` : null;
+  if (key !== qTime.key) { flushQTime(); qTime.key = key; }
+  if (key && qTimeCounting()) qTime.pending += dt;
+  if (now - qTime.sentAt > 15000) flushQTime();
+  const el = document.getElementById('qTimeVal');
+  if (el) el.textContent = fmtSpent(qTimeShown(), true);
+  renderPace();
+}, 1000);
+window.addEventListener('blur', () => flushQTime());
+window.addEventListener('beforeunload', () => flushQTime());
+
+// ---------------------------------------------------------------- pace
+// A question's target time comes from the bank ("minutes" on the question, a bank/section default, or the time
+// limit shared out by points). Overall pace: every answered question earns its target time, a question in progress
+// earns up to its target; ahead = earned minus time actually spent on those questions.
+function paceOn() { return state.settings?.showPace !== false && !!state.bank?.questions.some(q => q.paceMs); }
+
+function paceTip(q) {
+  const from = { question: 'set on this question', bank: 'the bank default', timeLimit: "this question's share of the time limit, by points" }[q.paceSource] || '';
+  return `Target: ${fmtSpent(q.paceMs, true)}${from ? ` (${from})` : ''}`;
+}
+
+function overallPace() {
+  const b = state.bank;
+  if (!b) return null;
+  const sums = Object.fromEntries((b.summary || []).map(s => [s.id, s]));
+  let earned = 0, spent = 0, any = false;
+  for (const q of b.questions) {
+    if (!q.paceMs) continue;
+    const s = sums[q.id];
+    let t = s?.timeMs || 0;
+    let answered = !!s && (s.status === 'graded' || s.status === 'saved');
+    if (state.view === 'question' && state.qv && q.id === state.qid) { t = qTimeShown(); answered = state.qv.state.submissions.length > 0; }
+    if (!t && !answered) continue;
+    any = true;
+    spent += t;
+    earned += answered ? q.paceMs : Math.min(t, q.paceMs);
+  }
+  return any ? earned - spent : null;
+}
+
+function pacePill(delta, long) {
+  if (delta === null) return h('span', { class: 'pace-pill neutral' }, long ? 'Pace: not started' : '—');
+  const cls = Math.abs(delta) < 15000 ? 'on' : delta > 0 ? 'ahead' : 'behind';
+  const txt = cls === 'on' ? 'On pace' : `${fmtSpent(Math.abs(delta))} ${cls}${long ? ' of pace' : ''}`;
+  return h('span', { class: `pace-pill ${cls}`, title: 'Ahead or behind the target times of the questions you have worked on' }, txt);
+}
+
+function renderPace() {
+  const box = document.getElementById('qPace');
+  const q = state.qv?.question;
+  if (box && q?.paceMs) {
+    const t = qTimeShown();
+    const done = state.qv.state.submissions.length > 0;
+    const frac = t / q.paceMs;
+    const cls = frac > 1 ? 'behind' : frac > 0.8 ? 'close' : 'ahead';
+    const msg = done
+      ? (t <= q.paceMs ? `Answered ${fmtSpent(q.paceMs - t, true)} under target` : `Answered ${fmtSpent(t - q.paceMs, true)} over target`)
+      : (t <= q.paceMs ? `${fmtSpent(q.paceMs - t, true)} left for this question` : `${fmtSpent(t - q.paceMs, true)} over target`);
+    box.className = `pace-box ${cls}`;
+    box.replaceChildren(h('div', { class: 'pace-bar' }, h('div', { class: 'pace-fill', style: { width: `${Math.min(100, frac * 100).toFixed(1)}%` } })), h('div', { class: 'pace-msg' }, msg));
+  }
+  const all = document.getElementById('qPaceAll');
+  if (all) all.replaceChildren(pacePill(overallPace()));
+}
+
+// ---------------------------------------------------------------- reset test
+async function doResetTest(all) {
+  const b = state.bank;
+  const m = modeOf();
+  const n = m.attempt?.n ?? 1;
+  const count = (b.attempts?.list || []).length;
+  const ok = await askConfirm(all
+    ? { title: 'Clear test history?', danger: true, ok: 'Clear all attempts', iconName: 'trash',
+      message: `All ${count} test attempt${count === 1 ? '' : 's'} for this bank are deleted: answers, scores, times and AI explanations.`,
+      detail: 'Practice answers are not touched. This cannot be undone.' }
+    : { title: `Reset test attempt ${n}?`, danger: true, ok: 'Reset test', iconName: 'reload',
+      message: 'Your saved answers and the clock for this attempt are thrown away, so you can start the test again from the beginning.',
+      detail: 'Finished attempts and practice answers are not touched. This cannot be undone.' });
+  if (!ok) return;
+  const r = await safely(() => meadow.resetTest(b.id, all));
+  if (!r) return;
+  state.bank = r;
+  toast(all ? 'Test history cleared' : `Attempt ${n} was reset. Start again when you're ready.`);
+  showOverview();
+}
+
+// ---------------------------------------------------------------- autosave
+// Off by default. When on, an answer is saved (like pressing Save, never graded) 4 s after the last change and
+// when you leave the question. Autosaves replace each other, so the submission list doesn't fill up.
+function autoSaveOn() { return state.settings?.autoSave === true; }
+
+async function setAutoSave(on) {
+  state.settings.autoSave = on;
+  document.querySelectorAll('input[data-autosave]').forEach(i => { i.checked = on; });
+  await safely(() => meadow.setSettings({ autoSave: on }));
+  toast(on ? 'Autosave on' : 'Autosave off');
+  if (on) autoSaveSoon();
+}
+
+function autoSaveToggle(compact) {
+  const input = h('input', { type: 'checkbox', 'data-autosave': '1', checked: autoSaveOn() });
+  input.addEventListener('change', () => setAutoSave(input.checked));
+  return h('label', { class: 'check' + (compact ? ' small autosave-check' : ''), title: 'Save your answer automatically a few seconds after you stop changing it, and when you move to another question. Never grades. Also in Settings.' },
+    input, compact ? ' Autosave' : ' Autosave answers');
+}
+
+let autoSaveTimer = null;
+let autoSaveDirty = false; // changed since the question was opened or last autosaved
+function autoSaveSoon() {
+  clearTimeout(autoSaveTimer);
+  autoSaveDirty = true;
+  if (!autoSaveOn()) return;
+  autoSaveTimer = setTimeout(() => autoSaveNow(true), 4000);
+}
+
+function autoSaveNow(stay) {
+  clearTimeout(autoSaveTimer);
+  if (!autoSaveOn() || !autoSaveDirty || state.view !== 'question' || !state.qv || submitting) return;
+  const { question: q, state: st } = state.qv;
+  if (st.finished || (q.type === 'code' && !state.editors.length)) return;
+  let answer;
+  try { answer = currentAnswer(); } catch { return; }
+  const last = st.submissions[0]?.answer;
+  if (last && JSON.stringify(last) === JSON.stringify(answer)) return;
+  if (!last && isBlankAnswer(q, answer)) return;
+  const bankId = state.bank.id;
+  const qid = q.id;
+  autoSaveDirty = false;
+  const label = document.getElementById('autosaveStatus');
+  if (label) label.textContent = 'Saving…';
+  meadow.submit(bankId, qid, answer, false, { auto: true }).then(qv => {
+    if (stay && state.view === 'question' && state.qid === qid && state.bank?.id === bankId && qv) {
+      state.qv.state = { ...qv.state, draft: state.qv.state.draft };
+      renderQuestionState();
+      const l = document.getElementById('autosaveStatus');
+      if (l) l.textContent = `Autosaved ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+    }
+  }).catch(() => { const l = document.getElementById('autosaveStatus'); if (l) l.textContent = ''; });
+}
+
+function isBlankAnswer(q, a) {
+  if (q.type === 'mcq') return !(a.selected || []).length;
+  if (q.type === 'text') return !Object.values(a.values || {}).some(v => String(v).trim());
+  if (q.type === 'drag') return a.order ? false : !Object.keys(a.placed || {}).length;
+  return false; // code: starter files count as an answer once edited, which the draft comparison handles
+}

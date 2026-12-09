@@ -40,6 +40,14 @@ function save(key, value, immediate) {
   else timers.set(key, setTimeout(() => flush(key), 400));
 }
 
+// Forget a progress file completely (used when a test attempt is thrown away).
+function remove(key) {
+  clearTimeout(timers.get(key));
+  timers.delete(key);
+  cache.delete(key);
+  try { fs.unlinkSync(fileFor(key)); } catch { /* never written */ }
+}
+
 function flushAll() {
   for (const key of [...timers.keys()]) flush(key);
 }
@@ -58,4 +66,4 @@ function questionProgress(bankId, qid) {
   return p.questions[qid];
 }
 
-module.exports = { init, load, save, flushAll, settings, progress, questionProgress };
+module.exports = { init, load, save, remove, flushAll, settings, progress, questionProgress };

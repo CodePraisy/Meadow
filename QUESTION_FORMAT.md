@@ -29,6 +29,8 @@ Press **F5** after you edit any file to reload the bank. Your progress is kept a
 - In a **folder bank**, a question entry can be just its folder name — `"questions": ["heap-mcq", "k-largest"]` — and Meadow reads `questions/heap-mcq/info.json`. If `bank.json` lists no questions, every folder under `questions/` is loaded in name order.
 - `timeLimitMinutes` (optional) is the suggested time limit when you start a Test attempt (you can change it each time) and the default for the Practice study timer.
 - `notes` (optional, folder banks): a folder or list of folders of notes. Defaults to `notes/`.
+- **Shuffle** (optional, off by default): `"shuffle": true` on a section shows its questions in random order; `"shuffleQuestions": true` on the bank does that for every section (a section can opt out with `"shuffle": false`); `"shuffleSections": true` on the bank shuffles the order of the sections. A new order is picked for each attempt and kept while you work.
+- **Pace** (optional): `minutesPerQuestion` (same target for every question) or `minutesPerPoint` (target = points × this), on the bank or on a section. A question's own `minutes` wins. With `timeLimitMinutes`, questions that have no target share the rest of the limit by points. `"pace": false` turns pace off.
 
 ## 2. Fields every question can use
 
@@ -36,12 +38,13 @@ Press **F5** after you edit any file to reload the bank. Your progress is kept a
 |---|---|
 | `id` | Unique id (inline questions). Folder questions use the folder name. **Changing it resets progress.** |
 | `title` | Shown in the list and question header |
-| `type` | `mcq`, `checkbox`, `text`, `essay` or `code` (see below) |
+| `type` | `mcq`, `checkbox`, `text`, `dropdown`, `essay`, `drag` (also `order`, `categorize`, `match`) or `code` (see below) |
 | `prompt` | The question, in **Markdown** with LaTeX math (`$x^2$`, `$$\sum_i i$$`). In a folder you can put it in `question.md` instead. |
 | `points` | Points the question is worth (default 1; coding default 10) |
 | `topic` | Short label shown in the list |
 | `mode` | `"grade"` → **Save & Grade** + **Save only** buttons. `"save"` → only **Save** (not auto-graded). Default: `grade` if the question has an answer key or tests, otherwise `save`. |
 | `maxAttempts` | Limit graded attempts (default unlimited) |
+| `minutes` | Pace target: how long the question should take (`2`, `"90s"`, `"1:30"`; a bare number is minutes). Meadow shows whether the student is ahead or behind. |
 | `hint` | Markdown shown when the student clicks **Show hint** |
 | `explanation` | Markdown shown in the **Correct answer** panel (or `explanation.md`) |
 | `reveal` | When the correct answer can be shown: `button` (default: after a submission, via a button), `after-submit`, `after-correct`, `never`. It's always shown after a 100% score or once attempts run out. |
@@ -121,6 +124,19 @@ Several boxes (`blanks`), each scored separately (`weight` default 1):
 | `multiline`, `rows` | Use a big text area |
 | `display` | What to show in the Correct answer panel instead of the first answer |
 
+### Dropdowns — `dropdown`
+
+A blank with `choices` is shown as a dropdown menu. `answer` is the choice's text, letter (`"A"` = first) or position (`0` = first); or mark the choice with `"correct": true`.
+
+```json
+{ "type": "dropdown", "choices": ["O(1)", "O(log n)", "O(n)"], "answer": "O(log n)" }
+{ "type": "dropdown", "blanks": [
+    { "label": "Push:", "choices": ["O(1)", "O(n)"], "answer": "O(1)" },
+    { "label": "Search:", "choices": [{ "text": "O(1)" }, { "text": "O(n)", "correct": true }] } ] }
+```
+
+Options are plain text. Dropdown and type-in blanks can be mixed in one `text` question.
+
 ## 5. Written answers — `essay` (save only)
 
 ```json
@@ -136,7 +152,23 @@ Several boxes (`blanks`), each scored separately (`weight` default 1):
 
 `essay` is just a `text` question with one large box. With no answer key it is saved, not graded.
 
-## 6. Coding questions — `code`
+## 6. Click-and-drag — `drag` (`order`, `categorize`, `match`)
+
+| Kind | Fields | The student... |
+|---|---|---|
+| Order | `items` (or `order`): in the right order | drags the shuffled items into order |
+| Build from blocks | `items` + `distractors` | drags the blocks they need into an answer list, in order |
+| Groups | `zones`: `{ "Group": [items] }` or `[{ "label", "items", "capacity" }]`; or `zones: ["A", "B"]` with `items: [{ "text", "zone": "A" }]` | drags each item into its group |
+| Match | `pairs`: `[["left", "right"], ...]` or `[{ "left", "right" }]` | drags each right-hand item onto its partner |
+
+- `distractors`: extra items that belong nowhere (should stay in the pool).
+- `partialCredit`: default net credit (right places minus wrong places, never below 0; ordering uses the longest run already in order), `"each"` (every item, distractors included), or `false` (all or nothing).
+- `poolLabel`: heading over the items still to place (default "Items" / "Blocks").
+- An item can be `{ "text", "feedback" }`; the feedback shows after grading.
+- Type names that work: `drag`, `order`, `ordering`, `parsons`, `sort`, `rank`, `categorize`, `group`, `match`, `matching`. With no `type`, `pairs` / `zones` / `order` / `distractors` make it a drag question.
+- The items are shuffled the same way every time the question is opened, and an ordering question never starts already solved.
+
+## 7. Coding questions — `code`
 
 A coding question has three sets of files:
 
@@ -185,7 +217,7 @@ questions/k-largest/
 
 There are **two ways to grade** a coding question.
 
-### 6a. Test harness (recommended — like the screenshot's "Test Results")
+### 7a. Test harness (recommended — like the screenshot's "Test Results")
 
 Put a test program in `tests/`. When grading, Meadow copies the student's files and then your test files (tests win on name clashes, so you can re-supply files such as `Node.java`), adds the helper library, compiles, and runs:
 
@@ -260,7 +292,7 @@ const { sumEvens } = require('./solution');
 test('Example', 1, () => assertEqual(6, sumEvens([1, 2, 3, 4])));
 ```
 
-### 6b. Input/output tests (no test code needed)
+### 7b. Input/output tests (no test code needed)
 
 Give `"tests"` as a **list**. Meadow runs `main` once per test with `input` on stdin and compares stdout to `expected`:
 
@@ -283,7 +315,7 @@ C and C++ questions use this mode (they need `gcc` / `g++` on your PATH).
 
 Java questions need a JDK (`javac`); Python questions need Python 3; JavaScript runs on Meadow's built-in Node. **☰ menu › Compilers & runtimes** shows what was found.
 
-## 7. Notes
+## 8. Notes
 
 Anything in a folder bank's `notes/` folder appears on the **Notes** page and in the side panel (**Ctrl+B**) next to each question. You can also **Add files** or **Add folder** from the Notes page for any bank (they are linked, not copied).
 
@@ -293,4 +325,4 @@ Shown inside the app: Markdown (with math and code highlighting), PDF, images, H
 
 ## Prompt for making a bank with an AI assistant
 
-> Make a Meadow practice test as a single JSON file following this format: [paste this guide]. Topic: ___. Include ___ multiple-choice, ___ select-all, ___ type-in (use `numeric` where the answer is a number, and `"math": true` with the formula in `answer` where the answer is an expression, vector like `<1,2,3>` or equation like `z = 2x + 3y`), ___ Java coding questions using the `Grader` test harness (with `Solution.java`, `Main.java`, hidden `Tests.java` and a `solution`), and one `essay` question with `mode: "save"` and a `referenceAnswer`. Give every question a unique `id`, `points`, `topic` and an `explanation`. Double every backslash in LaTeX.
+> Make a Meadow practice test as a single JSON file following this format: [paste this guide]. Topic: ___. Include ___ multiple-choice, ___ select-all, ___ dropdown, ___ click-and-drag (ordering, groups or matching), ___ type-in (use `numeric` where the answer is a number, and `"math": true` with the formula in `answer` where the answer is an expression, vector like `<1,2,3>` or equation like `z = 2x + 3y`), ___ Java coding questions using the `Grader` test harness (with `Solution.java`, `Main.java`, hidden `Tests.java` and a `solution`), and one `essay` question with `mode: "save"` and a `referenceAnswer`. Give every question a unique `id`, `points`, `topic` and an `explanation`. Double every backslash in LaTeX.

@@ -1,0 +1,21 @@
+{
+  "title": "Build sum()",
+  "topic": "Arrays",
+  "type": "order",
+  "points": 3,
+  "prompt": "Build a Java method that returns the sum of an `int[]`. Drag the lines you need into **Your answer**, in order. Two lines are not needed.",
+  "items": [
+    "`public static int sum(int[] arr) {`",
+    "`int total = 0;`",
+    "`for (int x : arr) {`",
+    "`total += x;`",
+    "`}`",
+    "`return total;`",
+    "`}`"
+  ],
+  "distractors": [
+    "`total = x;`",
+    "`return x;`"
+  ],
+  "explanation": "Start the total at 0, add each element inside the loop, and return the total **after** the loop. `total = x;` would only keep the last element."
+}
