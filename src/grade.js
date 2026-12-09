@@ -149,16 +149,47 @@ function gradeDrag(q, answer) {
   return { score, items: Object.entries(placed).map(([id, z]) => ({ id, zone: z, correct: marks[id], feedback: fb(id) })) };
 }
 
+// How to show a number key: as the bank wrote it ("176/15", "8pi"), or as an exact fraction when the decimal is a
+// long repeating one (11.733333333333333 -> 176/15), with a rounded decimal next to it.
+function fractionOf(v) {
+  let h0 = 1, h1 = 0, k0 = 0, k1 = 1, x = v;
+  for (let i = 0; i < 30; i++) {
+    const a = Math.floor(x);
+    [h0, h1] = [a * h0 + h1, h0];
+    [k0, k1] = [a * k0 + k1, k0];
+    if (k0 > 10000) return null;
+    if (Math.abs(v - h0 / k0) <= 1e-9 * Math.max(1, Math.abs(v))) return [h0, k0];
+    if (x - a < 1e-12) return null;
+    x = 1 / (x - a);
+  }
+  return null;
+}
+function numericKey(n) {
+  const v = n.value;
+  const approx = Number.isInteger(v) ? undefined : String(Number(v.toPrecision(6)));
+  if (n.src) return { text: n.src, approx: approx === n.src ? undefined : approx };
+  const dec = String(v).split('.')[1] || '';
+  if (dec.length > 6) {
+    const f = fractionOf(Math.abs(v));
+    if (f && f[1] > 1) return { text: `${v < 0 ? '-' : ''}${f[0]}/${f[1]}`, approx };
+  }
+  return { text: String(v), approx: undefined };
+}
+
 // What to show in the "Correct answer" panel.
 function correctAnswer(q) {
   const out = { explanation: q.explanation || '', referenceAnswer: q.referenceAnswer || '' };
   if (q.mcq) out.correctChoices = q.mcq.choices.filter(c => c.correct).map(c => c.id);
   if (q.mcq) out.feedback = Object.fromEntries(q.mcq.choices.filter(c => c.feedback).map(c => [c.id, c.feedback]));
   if (q.text) {
-    out.blanks = q.text.blanks.map(b => ({
-      id: b.id, label: b.label, math: !!b.math,
-      answer: b.display ?? (b.answers[0] ?? (b.numeric ? String(b.numeric.value) : (b.regex ? `pattern: ${b.regex}` : '')))
-    }));
+    out.blanks = q.text.blanks.map(b => {
+      const num = b.display == null && b.answers[0] == null && b.numeric && Number.isFinite(b.numeric.value) ? numericKey(b.numeric) : null;
+      return {
+        id: b.id, label: b.label, math: !!b.math, numeric: !!num,
+        answer: num ? num.text : b.display ?? (b.answers[0] ?? (b.numeric ? String(b.numeric.value) : (b.regex ? `pattern: ${b.regex}` : ''))),
+        approx: num ? num.approx : undefined
+      };
+    });
   }
   if (q.drag) {
     const d = q.drag;

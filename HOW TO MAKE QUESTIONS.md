@@ -294,6 +294,7 @@ How answers are checked:
 | `"math": true, "answer": "<-3, 6, -3>"` | `⟨−3, 6, −3⟩`, `-3i + 6j - 3k`, `-3î+6ĵ-3k̂` |
 | `"math": true, "answer": "z = 2x + 4y - 5"` | `2x+4y-z=5`, `z - 5 = 2(x-1) + 4(y-2)` |
 | `"math": { "upToConstant": true }, "answer": "x^2*y + y^3"` | `x²y + y³ + 7` (any constant) |
+| `"math": true, "answer": "x^2*y + y^3"` | `x²y + y³ + C` (a constant of integration `C` or `K` is always fine; plain numbers like `+ 7` need `upToConstant`) |
 
 ### Math answers (Calc 3 and similar)
 

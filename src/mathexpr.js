@@ -389,9 +389,10 @@
         const sym = n.op === '×' ? ' \\times ' : n.op === '·' ? ' \\cdot ' : null;
         const l = wrap(n.a, 2), r = wrap(n.b, 2.5);
         if (sym) return l + sym + r;
-        const needDot = /\d$/.test(l) && /^\d/.test(r) || n.b.t === 'neg';
-        const glue = /\d$/.test(l) && /^([A-Za-z]|\\[a-zA-Z]|\{)/.test(r) ? '' : '\\,';
-        return l + (needDot ? ' \\cdot ' : n.implicit ? glue : ' \\cdot ') + r;
+        // Written like a textbook whether typed as 3xz or 3*x*z; a dot only before a number or a minus sign.
+        const needDot = /^\{*[\d.]/.test(r) || /^-/.test(r) || n.b.t === 'neg';
+        const glue = /\d$/.test(l) && /^([A-Za-z]|\\[a-zA-Z]|\{[A-Za-z\\])/.test(r) ? '' : '\\,';
+        return l + (needDot ? ' \\cdot ' : glue) + r;
       }
     }
     return '?';
@@ -425,6 +426,12 @@
     const units = !['i', 'j', 'k'].some(v => declared.has(v));
     const vars = new Set([...freeVars(E), ...freeVars(S), ...declared]);
     if (units) ['i', 'j', 'k'].forEach(v => vars.delete(v));
+    // A C (or K, c, C_1, ...) in only one of the two answers that isn't a declared variable is a constant of
+    // integration: "x^2y + C" matches "x^2y". It is held fixed, and the answers may then differ by a constant.
+    const inE = freeVars(E), inS = freeVars(S);
+    const constNames = [...vars].filter(n => /^[CKc](_?\d+)?$/.test(n) && !declared.has(n) && inE.has(n) !== inS.has(n));
+    constNames.forEach(n => vars.delete(n));
+    const upToConstant = opts.upToConstant || constNames.length > 0;
     const names = [...vars];
 
     const valueOf = (node, env) => {
@@ -441,6 +448,7 @@
       let valid = 0, ratio = null, offset = null, bad = false;
       for (let trial = 0; trial < 40 && valid < 12 && !bad; trial++) {
         const env = { __units: units };
+        constNames.forEach((n, i) => { env[n] = 1.37 + 0.61 * i; });
         for (const n of names) {
           let x = rand() * 2.6 + 0.25;
           if (!positive && rand() < 0.5) x = -x;
@@ -468,7 +476,7 @@
             if (ratio === null && Math.abs(a) > 1e-6) ratio = b / a;
             if (ratio !== null && !close(b, ratio * a, tol * 10)) { bad = true; break; }
             if (ratio === null && Math.abs(b) > 1e-6) { bad = true; break; }
-          } else if (opts.upToConstant) {
+          } else if (upToConstant) {
             offset = offset || [];
             if (offset[i] === undefined) offset[i] = b - a;
             if (!close(b - offset[i], a, tol)) { bad = true; break; }

@@ -1294,7 +1294,8 @@ function buildCorrectAnswer(q, ca) {
     if (anyKey) {
       body.append(h('div', null, ca.blanks.map(b => h('div', { class: 'blank' },
         b.label ? h('span', { class: 'blabel' }, md(b.label, q.baseUrl)) : null,
-        b.math ? answerDisplay(b.answer) : h('code', { style: { fontSize: '15px' } }, b.answer)))));
+        b.math || b.numeric ? answerDisplay(b.answer) : h('code', { style: { fontSize: '15px' } }, b.answer),
+        b.approx ? h('span', { class: 'muted approx' }, `≈ ${b.approx}`) : null))));
     }
   }
   if (q.type === 'drag' && ca.drag) {

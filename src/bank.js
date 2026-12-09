@@ -165,6 +165,8 @@ function normalizeBlank(b, i) {
   if (o.numeric !== undefined && o.numeric !== false) {
     if (typeof o.numeric === 'object') numeric = { value: num(o.numeric.value), tolerance: Number(o.numeric.tolerance ?? 1e-9), relative: Number(o.numeric.relative ?? 0) };
     else numeric = { value: num(o.numeric === true ? answers[0] : o.numeric), tolerance: Number(o.tolerance ?? 1e-9), relative: Number(o.relTolerance ?? 0) };
+    const src = typeof o.numeric === 'object' ? o.numeric.value : o.numeric === true ? answers[0] : o.numeric;
+    if (typeof src === 'string' && src.trim() && !Number.isFinite(Number(src))) numeric.src = src.trim(); // "176/15", "8pi": shown as written
     if (numeric.relative === 0 && numeric.tolerance <= 1e-9 && !Number.isInteger(numeric.value)) numeric.relative = 1e-4; // 8π typed as 25.1327 still counts (0.01%)
   }
   let math = null;
