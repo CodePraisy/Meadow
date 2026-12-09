@@ -616,7 +616,7 @@ table.shortcuts tr:last-child td { border-bottom: 0; }
 table.shortcuts td:first-child { width: 46%; padding-right: 14px; color: var(--muted); }
 
 /* ---------- modes ---------- */
-.mode-pill { font-size: 11px; font-weight: 600; padding: 2px 9px; border-radius: 999px; margin-left: 8px; vertical-align: 1px; }
+.mode-pill { font-size: 11px; font-weight: 600; padding: 2px 9px; border-radius: 999px; margin-left: 8px; vertical-align: 1px; border: 0; }
 .mode-pill.practice { background: rgba(55, 178, 77, .18); color: #8ce99a; }
 .mode-pill.test { background: rgba(250, 176, 5, .18); color: #ffd43b; }
 .mode-card { border-left: 4px solid var(--success); }
