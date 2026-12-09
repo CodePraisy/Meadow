@@ -893,7 +893,7 @@ handle('win:titlebar', (color, symbolColor) => {
 // The installed app (Meadow-Setup) checks GitHub Releases for a newer version. It asks before
 // downloading, downloads in the background, and installs only when you click Restart (or the next
 // time you close Meadow). The portable exe and the source version don't update themselves.
-const UPDATE_EVERY_MS = 6 * 60 * 60 * 1000;
+const UPDATE_EVERY_MS = 30 * 1000; // background check every 30 s (reads the release feed, not the rate-limited API)
 let updater = null;
 const upd = { state: 'idle', current: app.getVersion(), version: null, notes: null, releaseDate: null, progress: null, error: null, reason: null, manual: false };
 function updSend() { if (win && !win.isDestroyed()) win.webContents.send('update', { ...upd }); }
@@ -939,6 +939,7 @@ async function checkForUpdates(manual) {
   if (!updater) return { ...upd };
   if (['checking', 'downloading', 'ready'].includes(upd.state)) return { ...upd };
   if (!manual && store.settings().autoUpdateCheck === false) return { ...upd };
+  if (!manual && upd.state === 'available') return { ...upd }; // already found one: don't ask again every 30 s
   upd.manual = !!manual;
   try { await updater.checkForUpdates(); } catch (e) { /* reported through the 'error' event */ }
   return { ...upd };
