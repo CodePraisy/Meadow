@@ -1001,3 +1001,9 @@ td.pace-over { color: var(--warning-text); }
 .root-step { width: 22px; height: 22px; padding: 0; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: inherit; font: inherit; line-height: 1; cursor: pointer; }
 .root-step:hover:not(:disabled) { border-color: var(--primary); }
 .root-step:disabled { opacity: .4; cursor: default; }
+/* The top bar is dark in both themes: keep its badges in their dark-theme colours, and centre the timer text */
+.topbar .badge-warning { background: rgba(250, 176, 5, .14); color: #ffd43b; box-shadow: inset 0 0 0 1px rgba(250, 176, 5, .35); }
+.topbar .badge-success { background: rgba(64, 192, 87, .14); color: #8ce99a; box-shadow: inset 0 0 0 1px rgba(64, 192, 87, .35); }
+.topbar .badge-info { background: rgba(92, 124, 250, .2); color: #bac8ff; box-shadow: none; }
+.timer { line-height: 1; border: 0 !important; box-shadow: none; justify-content: center; }
+.timer .ico, .timer svg { flex: none; display: block; }
