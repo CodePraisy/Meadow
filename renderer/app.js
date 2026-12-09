@@ -82,7 +82,7 @@ const MONACO_PALETTES = {
       'editorIndentGuide.background1': '#eaeef4', 'editorIndentGuide.activeBackground1': '#c5cfdd', 'editorWhitespace.foreground': '#cbd5e1',
       'editorBracketMatch.background': '#dbe4ff', 'editorBracketMatch.border': '#91a7ff',
       'editorBracketHighlight.foreground1': '#7048e8', 'editorBracketHighlight.foreground2': '#0b7285', 'editorBracketHighlight.foreground3': '#c2410c',
-      'editorWidget.background': '#ffffff', 'editorWidget.border': '#e3e8ef', 'editorSuggestWidget.background': '#ffffff', 'editorSuggestWidget.border': '#e3e8ef', 'editorSuggestWidget.selectedBackground': '#edf2ff', 'editorSuggestWidget.highlightForeground': '#3b5bdb',
+      'editorWidget.background': '#ffffff', 'editorWidget.border': '#e3e8ef', 'editorSuggestWidget.background': '#ffffff', 'editorSuggestWidget.border': '#e3e8ef', 'editorSuggestWidget.selectedBackground': '#dbe4ff', 'editorSuggestWidget.highlightForeground': '#2f4ac0', 'editorSuggestWidget.foreground': '#1f2937', 'editorSuggestWidget.selectedForeground': '#111827', 'editorSuggestWidget.focusHighlightForeground': '#1c3a9e', 'editorSuggestWidget.selectedIconForeground': '#111827', 'list.hoverBackground': '#eef2ff', 'list.hoverForeground': '#111827',
       'editorHoverWidget.background': '#ffffff', 'editorHoverWidget.border': '#e3e8ef', 'input.background': '#ffffff', 'input.border': '#cfd7e3', 'focusBorder': '#4263eb',
       'scrollbarSlider.background': '#64748b2e', 'scrollbarSlider.hoverBackground': '#64748b55', 'scrollbarSlider.activeBackground': '#64748b77',
       'editorError.foreground': '#e03131', 'editorWarning.foreground': '#f59f00', 'editorOverviewRuler.border': '#00000000'
@@ -97,7 +97,7 @@ const MONACO_PALETTES = {
       'editorIndentGuide.background1': '#1c2638', 'editorIndentGuide.activeBackground1': '#34425c', 'editorWhitespace.foreground': '#34425c',
       'editorBracketMatch.background': '#2b3d6b', 'editorBracketMatch.border': '#5c7cfa',
       'editorBracketHighlight.foreground1': '#b197fc', 'editorBracketHighlight.foreground2': '#66d9e8', 'editorBracketHighlight.foreground3': '#ffc078',
-      'editorWidget.background': '#141d2e', 'editorWidget.border': '#2f3b52', 'editorSuggestWidget.background': '#141d2e', 'editorSuggestWidget.border': '#2f3b52', 'editorSuggestWidget.selectedBackground': '#243047', 'editorSuggestWidget.highlightForeground': '#91a7ff',
+      'editorWidget.background': '#141d2e', 'editorWidget.border': '#2f3b52', 'editorSuggestWidget.background': '#141d2e', 'editorSuggestWidget.border': '#2f3b52', 'editorSuggestWidget.selectedBackground': '#2b3a57', 'editorSuggestWidget.highlightForeground': '#91a7ff', 'editorSuggestWidget.foreground': '#dbe2ee', 'editorSuggestWidget.selectedForeground': '#ffffff', 'editorSuggestWidget.focusHighlightForeground': '#bac8ff', 'editorSuggestWidget.selectedIconForeground': '#ffffff', 'list.hoverBackground': '#1d2840', 'list.hoverForeground': '#ffffff',
       'editorHoverWidget.background': '#141d2e', 'editorHoverWidget.border': '#2f3b52', 'input.background': '#0f1626', 'input.border': '#2f3b52', 'focusBorder': '#5c7cfa',
       'scrollbarSlider.background': '#8b97aa2e', 'scrollbarSlider.hoverBackground': '#8b97aa55', 'scrollbarSlider.activeBackground': '#8b97aa77',
       'editorError.foreground': '#ff6b6b', 'editorWarning.foreground': '#fcc419', 'editorOverviewRuler.border': '#00000000'
