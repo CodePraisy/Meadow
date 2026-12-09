@@ -901,7 +901,14 @@ function updSet(patch) { Object.assign(upd, patch); updSend(); }
 function notesText(n) {
   if (!n) return null;
   const raw = Array.isArray(n) ? n.map(x => x.note || '').join('\n') : String(n);
-  return raw.replace(/<[^>]+>/g, ' ').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim().slice(0, 1200) || null;
+  // The release page holds "What's new" (one line per change) and a download table. GitHub sends it as HTML:
+  // keep only the What's new list, as short plain lines.
+  const text = raw.replace(/<\/(li|p|h\d|tr)>|<br\s*\/?>/gi, '\n').replace(/<li[^>]*>/gi, '\n- ').replace(/<[^>]+>/g, '')
+    .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+  const m = text.match(/what['’]s new[ \t]*\n([\s\S]*?)(?=\n\s*(download|full changelog|new contributors)\b|$)/i);
+  if (!m) return null; // an older release page with only the download table: nothing useful to show
+  const lines = m[1].split('\n').map(l => l.replace(/^[\s*•-]+/, '').replace(/[*_`]/g, '').trim()).filter(Boolean).slice(0, 8);
+  return lines.length ? lines.map(l => `• ${l.length > 110 ? l.slice(0, 109) + '…' : l}`).join('\n') : null;
 }
 function setupUpdater() {
   const testFeed = !app.isPackaged && process.env.MEADOW_UPDATE_FEED; // for testing from the source folder

@@ -40,7 +40,8 @@ async function askDownloadUpdate(s) {
   const ok = await askConfirm({
     title: `Update available: Meadow ${s.version}`, iconName: 'download', ok: 'Download', cancel: 'Not now',
     message: `You have version ${s.current}. Download the update now? It downloads in the background while you keep working, and Meadow won't restart until you say so.`,
-    detail: s.notes ? `What's new: ${s.notes.length > 280 ? `${s.notes.slice(0, 280)}…` : s.notes}` : null
+    detail: s.notes ? `What's new
+${s.notes}` : null
   });
   if (!ok) { toast('OK. Click "Update available" in the top bar whenever you want it.'); return; }
   try { await meadow.updateDownload(); toast('Downloading in the background. Hover the bar in the top bar to see how far along it is.'); } catch (e) { toast(e.message, true); }
