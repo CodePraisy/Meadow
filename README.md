@@ -24,7 +24,8 @@ An offline app (Windows and Mac) for practising with your own question banks, in
 - **Notes** (Markdown with math, PDF, images, code) on their own page or in a side panel next to a question
 - **Math answers** (Calc 3 ready): formulas, vectors and plane equations are checked by value, so any equivalent form counts. Live preview under the box, and a **Σ symbols panel** (Ctrl+M) with Greek, calculus and vector symbols
 - **Practice mode** (hints, answers, optional hidden scores, AI tutor) and **Test mode** (no help, graded only when you finish)
-- **Built-in calculator** (Ctrl+J) in a resizable side panel: scientific (default), four-function, or none, set per bank, section or question with `"calculator"`. History, memory, Ans, fractions, degrees/radians, and **Insert into answer**
+- **Built-in calculator** (Ctrl+J) in a resizable side panel: scientific (default), four-function, or none, set per bank, section or question with `"calculator"`. History, memory, Ans, decimal-to-fraction converter (a/b), degrees/radians, and **Insert into answer**
+- **Convert to fraction**: a chip under number and formula boxes turns decimals like 0.75 or 11.733333 into exact fractions (3/4, 176/15)
 - **Flag for review** (Alt+F): mark questions you're unsure about, jump between them (Alt+Shift+F), and get a reminder before finishing a test
 - **I don't know**: a small separate button under each question for giving up on purpose; it scores 0 points
 - **Extra time**: tick *Allow extra time* when a test starts to get an **Extend time** button (unlocking it later works too, with a warning, and the attempt is marked)

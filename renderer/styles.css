@@ -981,3 +981,15 @@ td.pace-over { color: var(--warning-text); }
   background: var(--warning-soft); color: var(--warning-text); border: 1px solid var(--warning-border); font-size: 13px;
 }
 .side-flagged .btn-link { color: var(--warning-text); display: inline-flex; align-items: center; gap: 2px; }
+
+/* ---------------------------------------------------------------- convert to fraction */
+.math-preview { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; }
+.frac-chip {
+  display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px 0 4px; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--surface-2, var(--bg)); color: var(--text);
+  font: 500 12.5px var(--font, inherit); cursor: pointer; transition: border-color .12s, background .12s;
+}
+.frac-chip:hover { border-color: var(--primary); background: var(--primary-soft, var(--bg)); }
+.frac-chip:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.frac-ab { display: inline-grid; place-items: center; height: 18px; padding: 0 6px; border-radius: 999px; background: var(--primary); color: #fff; font-size: 11px; font-weight: 600; }
+.approx { margin-left: 8px; font-size: 14px; }

@@ -110,9 +110,29 @@ function mathPreview(field, opts) {
   const update = () => {
     const r = MeadowMath.preview(field.value, opts || {});
     out.classList.toggle('err', !r.ok);
+    out.innerHTML = '';
     if (!r.ok) { out.textContent = '⚠ ' + r.error; return; }
-    if (!r.tex || sameAsTyped(r.tex, field.value)) { out.innerHTML = ''; return; } // nothing new to show (e.g. "1")
-    try { out.innerHTML = katex.renderToString(r.tex, { throwOnError: false, output: 'html' }); } catch { out.textContent = field.value; }
+    if (r.tex && !sameAsTyped(r.tex, field.value)) { // nothing new to show for e.g. "1"
+      const m = h('span', { class: 'math-preview-tex' });
+      try { m.innerHTML = katex.renderToString(r.tex, { throwOnError: false, output: 'html' }); } catch { m.textContent = field.value; }
+      out.append(m);
+    }
+    // Convert to fraction: 0.75 -> 3/4, 11.73333 -> 176/15
+    const reviewing = typeof state !== 'undefined' && state.qv && state.qv.state && state.qv.state.finished;
+    const f = !field.disabled && !field.readOnly && !reviewing ? MeadowMath.toFractions(field.value) : null;
+    if (f) {
+      const label = f.changes.length === 1 ? `${f.changes[0].from} → ${f.changes[0].to}` : f.changes.map(c => c.to).join(', ');
+      out.append(h('button', {
+        type: 'button', class: 'frac-chip', title: 'Replace the decimal with the exact fraction (Ctrl+Z undoes it)',
+        onmousedown: e => e.preventDefault(),
+        onclick: () => {
+          field.focus();
+          field.select();
+          if (!document.execCommand('insertText', false, f.text)) { field.value = f.text; field.dispatchEvent(new Event('input', { bubbles: true })); }
+          toast(`Converted to ${f.changes.map(c => c.to).join(', ')}`);
+        }
+      }, h('span', { class: 'frac-ab' }, 'a/b'), `Convert to fraction: ${label}`));
+    }
   };
   field.addEventListener('input', update);
   update();

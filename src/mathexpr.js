@@ -501,11 +501,69 @@
     } catch { return NaN; }
   }
 
+  // ------------------------------------------------------------------ decimals to fractions
+  // A typed decimal that is a fraction: exactly (0.75 -> 3/4, 2.125 -> 17/8), or a repeating decimal typed with
+  // enough repeats to be sure (0.333 -> 1/3, 11.73333 -> 176/15, 0.142857142857 -> 1/7). Denominators up to 1000.
+  const gcd = (a, b) => { while (b) [a, b] = [b, a % b]; return a; };
+  function digitsOf(p, q, n) { // first n decimal digits of p/q (0 <= p < q), as a string
+    let r = p, s = '';
+    for (let i = 0; i < n; i++) { r *= 10; s += Math.floor(r / q); r %= q; }
+    return s;
+  }
+  function bumpDigits(s) { // "1299" -> "1300" (carry out returns null)
+    const a = s.split('');
+    for (let i = a.length - 1; i >= 0; i--) { if (a[i] === '9') a[i] = '0'; else { a[i] = String(+a[i] + 1); return a.join(''); } }
+    return null;
+  }
+  function decimalFraction(intPart, dec) {
+    const d = dec.length;
+    if (!d || d > 15) return null;
+    const ip = Number(intPart || 0);
+    const frac = Number('0.' + dec);
+    // repeating decimals first, so 0.333 is 1/3 rather than 333/1000
+    for (let q = 2; q <= 1000; q++) {
+      let p = Math.round(frac * q);
+      if (p <= 0 || p >= q || gcd(p, q) !== 1) continue;
+      let m2 = 0, m5 = 0, r = q;
+      while (r % 2 === 0) { r /= 2; m2++; }
+      while (r % 5 === 0) { r /= 5; m5++; }
+      if (r === 1) continue; // terminating: handled exactly below
+      const pre = Math.max(m2, m5);
+      let period = 1, t = 10 % r;
+      while (t !== 1) { t = (t * 10) % r; period++; }
+      if (d < pre + period + Math.max(period, 2)) continue; // not enough repeats typed to be sure
+      const full = digitsOf(p, q, d + 1), trunc = full.slice(0, d);
+      const rounded = +full[d] >= 5 ? bumpDigits(trunc) : trunc;
+      if (dec === trunc || dec === rounded) return [ip * q + p, q];
+    }
+    const den = 10 ** d, num = Number(dec), g = gcd(num, den);
+    if (num === 0 || den / g > 1000) return null;
+    return [ip * (den / g) + num / g, den / g];
+  }
+  // -> { text, changes: [{ from, to }] } or null when nothing can be converted
+  function toFractions(src) {
+    const s = String(src ?? '');
+    const changes = [];
+    const out = s.replace(/(\d*)\.(\d+)(?![\d.]|\s*[eE][+-]?\d)/g, (all, ip, dec, at) => {
+      if (/[\w.]/.test(s[at - 1] || '') && !/\d/.test(s[at - 1] || '')) return all; // part of a name like x1.5
+      const f = decimalFraction(ip, dec);
+      if (!f) return all;
+      let txt = `${f[0]}/${f[1]}`;
+      const before = s.slice(0, at).trimEnd(), after = s.slice(at + all.length).trimStart();
+      const okBefore = !before || /[+\-(,=<⟨\[]$/.test(before);
+      const okAfter = !after || /^[+\-),=>⟩\]]/.test(after);
+      if (!(okBefore && okAfter)) txt = `(${txt})`;
+      changes.push({ from: all, to: `${f[0]}/${f[1]}` });
+      return txt;
+    });
+    return changes.length ? { text: out, changes } : null;
+  }
+
   // For the live preview: { ok, tex, error }
   function preview(src, opts = {}) {
     if (!String(src ?? '').trim()) return { ok: true, tex: '' };
     try { return { ok: true, tex: tex(parse(src, opts)) }; } catch (e) { return { ok: false, error: e.message }; }
   }
 
-  return { parse, evaluate, compare, constantValue, preview, toTex: s => tex(parse(s)), normalize };
+  return { parse, evaluate, compare, constantValue, preview, toTex: s => tex(parse(s)), normalize, toFractions };
 });

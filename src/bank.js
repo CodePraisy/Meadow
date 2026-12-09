@@ -561,7 +561,7 @@ function parseCalculator(v) {
   if (v === undefined || v === null || v === '') return null;
   if (v === false || v === 0) return 'none';
   if (v === true || v === 1) return 'advanced';
-  const k = String(v).toLowerCase().replace(/[s_-]+/g, '');
+  const k = String(v).toLowerCase().replace(/[\s_-]+/g, '');
   if (['none', 'no', 'off', 'false', 'disabled', 'nocalculator', '0'].includes(k)) return 'none';
   if (['basic', 'fourfunction', '4function', 'four', 'simple', 'standard', 'arithmetic'].includes(k)) return 'basic';
   if (['advanced', 'scientific', 'sci', 'full', 'on', 'yes', 'true', '1'].includes(k)) return 'advanced';

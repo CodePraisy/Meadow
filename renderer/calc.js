@@ -116,7 +116,7 @@ function buildCalc() {
   els.result = h('div', { class: 'calc-result', role: 'status', 'aria-live': 'polite' });
   els.copy = h('button', { class: 'btn btn-outline btn-sm', title: 'Copy the result', onclick: () => calc.last && copyText(resultText(true)) }, 'Copy');
   els.insert = h('button', { class: 'btn btn-primary btn-sm', onmousedown: e => e.preventDefault(), onclick: insertIntoAnswer }, icon('arrow'), 'Insert into answer');
-  els.frac = h('button', { class: 'btn btn-outline btn-sm', title: 'Show the result as a fraction or a decimal', onclick: toggleFrac }, 'a/b');
+  els.frac = h('button', { class: 'btn btn-outline btn-sm', title: 'Convert decimals to fractions (0.75 → 3/4, 11.733333 → 176/15); click again for decimals', 'aria-pressed': 'false', onclick: toggleFrac }, 'a/b');
   els.memVal = h('span', { class: 'calc-mem-val' });
   const display = h('div', { class: 'calc-display' }, h('div', { class: 'calc-top' }, els.angle, els.memVal, els.tex), els.input, els.result,
     h('div', { class: 'calc-actions' }, els.copy, els.frac, h('span', { class: 'grow' }), els.insert));
@@ -286,7 +286,29 @@ function setAngle(a) {
   saveCalcUi();
   renderCalc();
 }
-function toggleFrac() { calcUi.frac = !calcUi.frac; saveCalcUi(); renderCalc(); }
+function toggleFrac() {
+  calcUi.frac = !calcUi.frac;
+  saveCalcUi();
+  renderCalc();
+  renderHistory();
+  if (calcUi.frac && calc.last && !Number.isInteger(calc.last.value) && !calcFraction(calc.last)) toast('This result has no exact fraction, so it stays a decimal.');
+}
+
+// The result as a fraction: a typed decimal that is a fraction (0.75 -> 3/4, 11.733333 -> 176/15, same rules as the
+// answer boxes), or a calculated result that is one (1÷3 -> 1/3, π÷6 -> π/6). null when there is none.
+const PLAIN_DECIMAL = /^\(?[-−]?\d*\.\d+\)?$/;
+function decimalAsFraction(src) {
+  const t = String(src || '').replace(/[()\s]/g, '').replace('−', '-');
+  if (!PLAIN_DECIMAL.test(t) || typeof MeadowMath === 'undefined') return null;
+  const f = MeadowMath.toFractions(t);
+  if (!f) return null;
+  const m = f.text.match(/^(-?)(\d+)\/(\d+)$/);
+  return m ? { text: `${m[1] ? '−' : ''}${m[2]}/${m[3]}`, tex: `${m[1]}\\frac{${m[2]}}{${m[3]}}` } : null;
+}
+function calcFraction(last) {
+  if (!last || !Number.isFinite(last.value) || Number.isInteger(last.value)) return null;
+  return decimalAsFraction(last.expr) || MeadowCalc.fractionView(last.value);
+}
 
 function memory(op) {
   if (op === 'mc') { calc.memory = null; saveCalc(); renderCalc(); return; }
@@ -312,7 +334,7 @@ function numberForInput(v) {
 
 function resultText(ascii) {
   if (!calc.last) return '';
-  const f = calcUi.frac ? MeadowCalc.fractionView(calc.last.value) : null;
+  const f = calcUi.frac ? calcFraction(calc.last) : null;
   if (f) return ascii ? f.text.replace(/−/g, '-') : f.text;
   return MeadowCalc.format(calc.last.value, ascii);
 }
@@ -364,7 +386,7 @@ function updateInsertBtn() {
 function insertIntoAnswer() {
   const t = insertTarget();
   if (!t || !calc.last) return;
-  const f = calcUi.frac ? MeadowCalc.fractionView(calc.last.value) : null;
+  const f = calcUi.frac ? calcFraction(calc.last) : null;
   const text = f ? f.text.replace(/−/g, '-') : MeadowCalc.forAnswer(calc.last.value);
   if (t.classList.contains('monaco-editor')) {
     const ed = (state.editors || []).map(x => x.editor).find(x => x.getContainerDomNode().contains(t));
@@ -390,7 +412,6 @@ function renderKeys() {
   const sci = calc.mode === 'advanced';
   calcEls.sci.hidden = !sci;
   calcEls.angle.hidden = !sci;
-  calcEls.frac.hidden = !sci;
   calcEls.mode.textContent = CALC_NAMES[calc.mode] || '';
   calcEls.mode.className = 'calc-chip ' + calc.mode;
   calcEls.mode.title = sci ? 'Scientific calculator: powers, roots, logs, trig, factorials, constants' : 'Four-function calculator: + − × ÷, %, brackets and Ans';
@@ -408,6 +429,7 @@ function renderCalc() {
   els.compact.title = calcUi.compact ? 'Show the keypad' : 'Hide the keypad (type with the keyboard)';
   els.angle.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.angle === calcUi.angle));
   els.frac.classList.toggle('active', !!calcUi.frac);
+  els.frac.setAttribute('aria-pressed', calcUi.frac ? 'true' : 'false');
 
   // the expression, as math
   let tex = null;
@@ -426,13 +448,17 @@ function renderCalc() {
     let live = null;
     try { live = MeadowCalc.evaluate(src, { angle: calcUi.angle, ans: calc.ans, mode: calc.mode }).value; } catch { /* unfinished */ }
     els.result.classList.add('live');
-    els.result.append(live === null ? '' : `= ${MeadowCalc.format(live)}`);
+    const lf = calcUi.frac && live !== null ? decimalAsFraction(src) || (Number.isInteger(live) ? null : MeadowCalc.fractionView(live)) : null;
+    els.result.append(live === null ? '' : `= ${lf ? lf.text : MeadowCalc.format(live)}`);
   } else if (calc.last) {
-    const f = sci && calcUi.frac ? MeadowCalc.fractionView(calc.last.value) : null;
+    const f = calcUi.frac ? calcFraction(calc.last) : null;
     if (f) {
       const s = h('span', { class: 'calc-frac' }); s.innerHTML = texHtml(f.tex);
       els.result.append(s, h('span', { class: 'calc-approx' }, `≈ ${MeadowCalc.format(calc.last.value)}`));
-    } else els.result.append(MeadowCalc.format(calc.last.value));
+    } else {
+      els.result.append(MeadowCalc.format(calc.last.value));
+      if (calcUi.frac && !Number.isInteger(calc.last.value)) els.result.append(h('span', { class: 'calc-approx' }, 'no exact fraction'));
+    }
   } else els.result.append(h('span', { class: 'muted' }, '0'));
   els.copy.disabled = !calc.last;
   els.memVal.textContent = calc.memory === null ? '' : `M ${MeadowCalc.format(calc.memory)}`;
@@ -454,7 +480,7 @@ function renderHistory() {
     if (!expr.textContent) expr.textContent = item.expr;
     const recall = () => { calcEls.input.value = item.expr; calc.error = null; calcEls.input.focus(); const n = item.expr.length; calcEls.input.setSelectionRange(n, n); renderCalc(); };
     const li = h('li', { title: `${item.expr}${item.angle === 'rad' ? '  (radians)' : ''}\nClick to edit and reuse` },
-      h('button', { class: 'h-main', type: 'button', onmousedown: e => e.preventDefault(), onclick: recall }, expr, h('div', { class: 'h-val' }, '= ', MeadowCalc.format(item.value))),
+      h('button', { class: 'h-main', type: 'button', onmousedown: e => e.preventDefault(), onclick: recall }, expr, h('div', { class: 'h-val' }, '= ', (calcUi.frac && calcFraction(item)?.text) || MeadowCalc.format(item.value))),
       h('div', { class: 'h-acts' },
         h('button', { class: 'icon-btn ghost', type: 'button', title: 'Use this result in the calculation', onmousedown: e => e.preventDefault(), onclick: () => insertCalcText(numberForInput(item.value)) }, icon('plus')),
         h('button', { class: 'icon-btn ghost', type: 'button', title: 'Copy this result', onclick: () => copyText(MeadowCalc.format(item.value, true)) }, icon('file'))));
