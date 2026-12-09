@@ -312,7 +312,8 @@ function summarize(bank) {
       best: qp && !locked ? qp.best : null,
       attempts: subs.filter(s => s.graded).length,
       saves: subs.length,
-      timeMs: qp ? qp.timeMs || 0 : 0
+      timeMs: qp ? qp.timeMs || 0 : 0,
+      flagged: !!(qp && qp.flagged)
     };
   });
 }
@@ -390,13 +391,16 @@ function questionView(bankId, qid) {
       const list = orderedQuestions(bankId);
       const i = list.indexOf(q);
       view.index = i;
-      return { index: i, total: list.length, prev: list[i - 1]?.id || null, next: list[i + 1]?.id || null };
+      const p = store.progress(pkey(bankId));
+      return { index: i, total: list.length, prev: list[i - 1]?.id || null, next: list[i + 1]?.id || null,
+        flagged: list.filter(x => p.questions[x.id]?.flagged).map(x => x.id) };
     })(),
     modeInfo: mi,
     ai: aiStatus(),
     state: {
       draft: qp.draft,
       timeMs: qp.timeMs || 0,
+      flagged: !!qp.flagged,
       submissions: qp.submissions.slice().reverse(),
       best: locked ? null : qp.best,
       gradedCount: graded,
@@ -492,6 +496,18 @@ handle('question:draft', async (bankId, qid, answer) => {
   qp.draft = answer;
   store.save(k, store.progress(k));
   return true;
+});
+
+// "Flag for review": a reminder for the student only. It never changes grading; each attempt keeps its own flags.
+handle('question:flag', async (bankId, qid, on) => {
+  await expireIfDue(bankId);
+  if (testNotStarted(bankId)) throw new Error('Start the test first.');
+  if (!getQuestion(bankId, qid)) throw new Error('That question is no longer in the bank.');
+  const k = pkey(bankId);
+  const qp = store.questionProgress(k, qid);
+  if (on) qp.flagged = true; else delete qp.flagged;
+  store.save(k, store.progress(k));
+  return !!on;
 });
 
 // Time spent on a question: the renderer sends what it counted (only while the question is open, the window is

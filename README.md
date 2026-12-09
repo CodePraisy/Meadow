@@ -25,6 +25,7 @@ An offline app (Windows and Mac) for practising with your own question banks, in
 - **Math answers** (Calc 3 ready): formulas, vectors and plane equations are checked by value, so any equivalent form counts. Live preview under the box, and a **Σ symbols panel** (Ctrl+M) with Greek, calculus and vector symbols
 - **Practice mode** (hints, answers, optional hidden scores, AI tutor) and **Test mode** (no help, graded only when you finish)
 - **Built-in calculator** (Ctrl+J) in a resizable side panel: scientific (default), four-function, or none, set per bank, section or question with `"calculator"`. History, memory, Ans, fractions, degrees/radians, and **Insert into answer**
+- **Flag for review** (Alt+F): mark questions you're unsure about, jump between them (Alt+Shift+F), and get a reminder before finishing a test
 - **I don't know**: a small separate button under each question for giving up on purpose; it scores 0 points
 - **Extra time**: tick *Allow extra time* when a test starts to get an **Extend time** button (unlocking it later works too, with a warning, and the attempt is marked)
 - A **code editor** styled to match light and dark mode, with a resizable editor, code size buttons, and a Run console with input and exit status
@@ -95,6 +96,7 @@ Coding questions use the compilers on your PATH (Java needs a JDK; Python needs 
 | `Ctrl+Shift+L` | Light / dark mode |
 | `Ctrl+M` | Symbols panel (Greek, calculus, vectors…) |
 | `Ctrl+J` | Calculator (when the bank allows one) |
+| `Alt+F` / `Alt+Shift+F` | Flag the question for review / next flagged question |
 | `Ctrl+E` | Export results (with AI explanations) |
 | `Ctrl+,` | Settings: ChatGPT key, model, theme |
 | `F5` | Reload the bank after editing files |

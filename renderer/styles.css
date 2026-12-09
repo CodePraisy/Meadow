@@ -959,3 +959,25 @@ td.pace-over { color: var(--warning-text); }
 .warn-text { color: var(--warning-text); }
 .extend-pick p { margin: 0 0 12px; }
 .extend-pick .start-row { margin-bottom: 10px; }
+
+/* ---------------------------------------------------------------- flag for review */
+.flag-btn {
+  display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; margin-left: 2px;
+  border-radius: 999px; border: 1px solid rgba(255, 255, 255, .45); background: transparent;
+  color: #fff; font: 500 12.5px var(--font, inherit); cursor: pointer; white-space: nowrap;
+  transition: background .12s, border-color .12s, color .12s;
+}
+.flag-btn:hover { background: rgba(255, 255, 255, .16); border-color: rgba(255, 255, 255, .8); }
+.flag-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.flag-btn .ico { width: 15px; height: 15px; }
+.flag-btn.on { background: var(--warning); border-color: var(--warning); color: #3b2a00; }
+.flag-btn.on .ico path, .flag-mark .ico path, .side-flagged .ico path, .btn-flag .ico path { fill: currentColor; }
+.flag-btn.on:hover { filter: brightness(1.06); }
+.flag-mark { display: inline-flex; vertical-align: -2px; margin-left: 6px; color: var(--warning); }
+.btn-flag { background: var(--warning-soft); color: var(--warning-text); border: 1px solid var(--warning-border); }
+.btn-flag:hover { filter: brightness(.97); }
+.side-flagged {
+  display: flex; align-items: center; gap: 6px; padding: 6px 8px; margin-bottom: 10px; border-radius: 8px;
+  background: var(--warning-soft); color: var(--warning-text); border: 1px solid var(--warning-border); font-size: 13px;
+}
+.side-flagged .btn-link { color: var(--warning-text); display: inline-flex; align-items: center; gap: 2px; }

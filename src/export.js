@@ -37,6 +37,7 @@ function collect(bank, progress, mode, locked) {
       blanks: q.text ? q.text.blanks.map(b => ({ id: b.id, label: b.label, choices: b.choices || undefined })) : undefined,
       drag: q.drag ? { layout: q.drag.layout, items: Object.fromEntries(q.drag.items.map(i => [i.id, i.text])), zones: Object.fromEntries(q.drag.zones.map(z => [z.id, z.label])) } : undefined,
       score: showScores && qp.best !== null && qp.best !== undefined ? { fraction: qp.best, points: r2(qp.best * q.points), outOf: q.points } : null,
+      flagged: qp.flagged ? true : undefined,
       timeSpent: fmtTime(qp.timeMs || 0),
       timeSpentSeconds: Math.round((qp.timeMs || 0) / 1000),
       targetTime: q.paceMs ? fmtTime(q.paceMs) : undefined,
@@ -153,12 +154,12 @@ function toMarkdown(data) {
   if (data.totals.earned !== null) L.push(`- **Score:** ${data.totals.earned}/${data.totals.outOf} (${pct(data.totals.fraction)})`);
   L.push('');
   L.push('| # | Question | Status | Score | Time |', '|---|---|---|---|---|');
-  for (const q of data.questions) L.push(`| Q${q.number} | ${q.title.replace(/\|/g, '\\|')} | ${q.status} | ${q.score ? `${q.score.points}/${q.score.outOf}` : '—'} | ${q.timeSpentSeconds ? q.timeSpent : '—'}${q.targetTime ? ` / ${q.targetTime}` : ''} |`);
+  for (const q of data.questions) L.push(`| Q${q.number} | ${q.title.replace(/\|/g, '\\|')} ${q.flagged ? '🚩 ' : ''}| ${q.status} | ${q.score ? `${q.score.points}/${q.score.outOf}` : '—'} | ${q.timeSpentSeconds ? q.timeSpent : '—'}${q.targetTime ? ` / ${q.targetTime}` : ''} |`);
   L.push('');
   let section;
   for (const q of data.questions) {
     if (q.section && q.section !== section) { section = q.section; L.push(`## ${section}`, ''); }
-    L.push(`### Q${q.number}. ${q.title}`, '');
+    L.push(`### Q${q.number}. ${q.title}${q.flagged ? ' 🚩 (flagged for review)' : ''}`, '');
     L.push(`_${[q.topic, q.type === 'code' ? `coding (${q.language})` : q.type, `${q.points} pt${q.points === 1 ? '' : 's'}`, q.grading].filter(Boolean).join(' · ')}_${q.score ? ` — **${q.score.points}/${q.score.outOf} (${pct(q.score.fraction)})**` : ''}`, '');
     L.push(quoteBlock(q.prompt.trim() || '(no prompt)'), '');
     if (q.choices) { for (const c of q.choices) L.push(`- (${c.letter}) ${c.text}`); L.push(''); }

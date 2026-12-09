@@ -271,6 +271,8 @@ async function command(cmd, arg) {
     case 'toggle-drawer': return toggleDrawer();
     case 'prev': if (state.view === 'question' && state.qv?.position.prev) showQuestion(state.qv.position.prev); return;
     case 'next': if (state.view === 'question' && state.qv?.position.next) showQuestion(state.qv.position.next); return;
+    case 'flag': if (state.view === 'question' && state.qv) toggleFlag(); return;
+    case 'next-flagged': return gotoFlagged(1);
     case 'guide': return showGuide(arg);
     case 'tools': return showTools();
     case 'shortcuts': return showShortcuts();
@@ -378,6 +380,8 @@ const SHORTCUTS = [
   [1, 0, 0, 'b', 'toggle-drawer', null, true],
   [0, 0, 1, 'ArrowLeft', 'prev', null, true],
   [0, 0, 1, 'ArrowRight', 'next', null, true],
+  [0, 0, 1, 'f', 'flag', null, true],
+  [0, 1, 1, 'f', 'next-flagged', null, true],
   [1, 1, 0, 'l', 'toggle-theme', null, true],
   [0, 0, 0, 'F1', 'guide', 'howto', true],
   [0, 1, 0, 'F1', 'guide', 'format', true],
@@ -447,6 +451,60 @@ async function showHome() {
     ),
     h('p', { class: 'muted small' }, 'New to the format? Press ', h('kbd', null, 'F1'), ' or ', h('button', { class: 'btn-link', 'data-cmd': 'guide' }, 'open the how-to guide'), '.')
   ));
+}
+
+// ---------------------------------------------------------------- flag for review
+function renderFlag() {
+  const btn = $('#flagBtn');
+  if (!btn || !state.qv) return;
+  const on = !!state.qv.state.flagged;
+  btn.classList.toggle('on', on);
+  btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  btn.title = (on ? 'Remove the flag' : 'Flag this question to come back to it') + ' (Alt+F)';
+  btn.replaceChildren(icon('flag', 15), on ? 'Flagged' : 'Flag for review');
+}
+
+let flagBusy = false;
+async function toggleFlag() {
+  const qv = state.qv;
+  if (!qv || flagBusy) return;
+  const qid = qv.question.id;
+  const on = !qv.state.flagged;
+  flagBusy = true;
+  const r = await safely(() => meadow.flagQuestion(state.bank.id, qid, on));
+  flagBusy = false;
+  if (r === undefined || state.qv !== qv) return;
+  qv.state.flagged = on;
+  const list = new Set(qv.position.flagged || []);
+  if (on) list.add(qid); else list.delete(qid);
+  const order = state.bank.questions.map(q => q.id);
+  qv.position.flagged = order.filter(id => list.has(id));
+  const sum = (state.bank.summary || []).find(s => s.id === qid);
+  if (sum) sum.flagged = on;
+  renderQuestionState();
+  toast(on ? 'Flagged for review. Alt+Shift+F jumps between flagged questions.' : 'Flag removed');
+}
+
+// Flagged questions in the order the student sees them, with their numbers ("Q3").
+function flaggedNumbers() {
+  const b = state.bank;
+  if (!b || !b.summary) return [];
+  const flagged = new Set(b.summary.filter(s => s.flagged).map(s => s.id));
+  return b.questions.filter(q => flagged.has(q.id)).map(q => ({ id: q.id, label: `Q${q.index + 1}` }));
+}
+
+async function gotoFlagged(dir) {
+  if (!state.bank || testNotStarted()) return;
+  let ids = state.view === 'question' && state.qv ? state.qv.position.flagged : null;
+  if (!ids) { await refreshSummary(); ids = flaggedNumbers().map(f => f.id); }
+  if (!ids || !ids.length) return toast('No flagged questions. Flag one with Alt+F or the flag on the question.');
+  const order = state.bank.questions.map(q => q.id);
+  const here = state.view === 'question' ? order.indexOf(state.qid) : -1;
+  const pos = ids.map(id => order.indexOf(id));
+  let next = dir > 0 ? ids[pos.findIndex(p => p > here)] : ids[pos.map((p, i) => [p, i]).filter(([p]) => p < here).pop()?.[1]];
+  if (next === undefined) next = dir > 0 ? ids[0] : ids[ids.length - 1];
+  if (next === state.qid) return toast('This is the only flagged question.');
+  showQuestion(next);
 }
 
 // ---------------------------------------------------------------- overview
@@ -621,12 +679,17 @@ function clockText(c) {
 
 async function doFinishTest() {
   const btn = document.activeElement;
+  await refreshSummary();
+  const flagged = flaggedNumbers();
   const ok = await askConfirm({
-    title: 'Finish the test now?', iconName: 'check', ok: 'Finish and grade', cancel: 'Keep working',
-    message: "Your last saved answer for each question is graded, and you won't be able to change it.",
+    title: flagged.length ? `Finish with ${flagged.length} flagged question${flagged.length === 1 ? '' : 's'}?` : 'Finish the test now?',
+    iconName: flagged.length ? 'flag' : 'check', ok: 'Finish and grade', cancel: flagged.length ? 'Review flagged' : 'Keep working',
+    message: flagged.length
+      ? `You flagged ${flagged.map(f => f.label).join(', ')} for review. Your last saved answer for each question is graded, and you won't be able to change it.`
+      : "Your last saved answer for each question is graded, and you won't be able to change it.",
     detail: 'Questions you never saved score 0.'
   });
-  if (!ok) return;
+  if (!ok) { if (flagged.length && !(state.view === 'question' && state.qv?.state.flagged)) showQuestion(flagged[0].id); return; }
   if (btn && btn.tagName === 'BUTTON' && btn.isConnected) { btn.disabled = true; btn.textContent = 'Grading…'; }
   const r = await safely(() => meadow.finishTest(state.bank.id));
   if (r) { state.bank = r; toast('Test graded'); }
@@ -743,7 +806,7 @@ async function showOverview() {
     const typeLabel = q.type === 'code' ? (q.language || 'code') : q.type === 'mcq' ? 'choice' : q.type === 'drag' ? ({ list: 'order', parsons: 'order', match: 'match', buckets: 'groups' }[q.dragLayout] || 'drag') : q.dropdown ? 'dropdown' : q.math ? 'math' : 'text';
     rows.push(h('tr', { class: 'q-row' + (testNotStarted() ? ' disabled' : ''), onclick: () => showQuestion(q.id) },
       h('td', { class: 'num' }, `Q${q.index + 1}`),
-      h('td', null, h('a', { href: '#', onclick: e => e.preventDefault() }, q.title)),
+      h('td', null, h('a', { href: '#', onclick: e => e.preventDefault() }, q.title), sums[q.id]?.flagged ? h('span', { class: 'flag-mark', title: 'Flagged for review' }, icon('flag', 14)) : null),
       h('td', null, h('span', { class: `type-chip ${q.type}` }, typeLabel), q.mode === 'save' ? h('span', { class: 'muted small' }, '  save only') : null),
       h('td', { class: 'muted small' }, q.topic || ''),
       h('td', null, showSc ? statusCell(sums[q.id]) : statusCell(sums[q.id] && { ...sums[q.id], status: sums[q.id].status === 'graded' ? 'saved' : sums[q.id].status })),
@@ -777,6 +840,7 @@ async function showOverview() {
     buildAttemptsCard(b),
     h('div', { style: { display: 'flex', gap: '8px', marginBottom: '16px', flexWrap: 'wrap' } },
       firstOpen && !testNotStarted() ? h('button', { class: 'btn btn-primary', onclick: () => showQuestion(firstOpen.id) }, isTestOver() ? 'Review answers' : answered ? 'Continue' : 'Start', icon('arrow')) : null,
+      (() => { const f = b.summary.filter(s => s.flagged); return f.length && !testNotStarted() ? h('button', { class: 'btn btn-flag', onclick: () => showQuestion(b.questions.find(q => sums[q.id]?.flagged).id), title: 'Go to the first flagged question (Alt+Shift+F)' }, icon('flag'), `Review flagged (${f.length})`) : null; })(),
       locked ? null : h('button', { class: 'btn btn-outline', onclick: () => showNotes() }, `Notes (${state.notes.length})`),
       modeOf().mode === 'practice' ? h('button', { class: 'btn btn-outline', onclick: startTimer, title: 'A countdown for practice (not enforced). For a real timed test, switch to Test mode.' }, icon('clock'), 'Study timer…') : null,
       h('button', { class: 'btn btn-outline', onclick: doExport, title: 'Ctrl+E' }, icon('download'), 'Export results'),
@@ -1092,7 +1156,8 @@ async function showQuestion(qid) {
       h('span', null, `Question ${q.index + 1}`), h('span', { style: { opacity: .85, fontWeight: 400 } }, `· ${q.title}`),
       h('span', { class: 'grow' }),
       q.topic ? h('span', { class: 'badge', style: { background: 'rgba(255,255,255,.18)' } }, q.topic) : null,
-      h('span', { class: 'badge', style: { background: 'rgba(255,255,255,.18)' } }, `${q.points} pt${q.points === 1 ? '' : 's'}`)
+      h('span', { class: 'badge', style: { background: 'rgba(255,255,255,.18)' } }, `${q.points} pt${q.points === 1 ? '' : 's'}`),
+      h('button', { class: 'flag-btn', id: 'flagBtn', type: 'button', onclick: () => toggleFlag() })
     ),
     h('div', { class: 'card-body question-body' },
       md(q.prompt, q.baseUrl),
@@ -1138,6 +1203,7 @@ function renderQuestionState() {
   if (!st.finished) footer.append(autoSaveToggle(true), h('span', { class: 'muted small autosave-status', id: 'autosaveStatus' }));
   footer.append(h('span', { class: 'muted small' }, info));
   renderIdk(q, st);
+  renderFlag();
 
   // correct answer
   const ans = $('#answerSlot');
@@ -1162,6 +1228,8 @@ function renderQuestionState() {
           h('button', { class: 'btn btn-outline', disabled: !position.prev, onclick: () => showQuestion(position.prev), title: 'Alt+←' }, icon('chevLeft'), 'Previous'),
           h('button', { class: 'btn btn-outline', disabled: !position.next, onclick: () => showQuestion(position.next), title: 'Alt+→' }, 'Next', icon('chevRight'))
         ),
+        position.flagged && position.flagged.length ? h('div', { class: 'side-flagged' }, icon('flag', 14), h('span', { class: 'grow' }, `${position.flagged.length} flagged`),
+          h('button', { class: 'btn btn-link btn-sm', onclick: () => gotoFlagged(1), title: 'Alt+Shift+F', disabled: position.flagged.length === 1 && position.flagged[0] === q.id }, 'Next flagged', icon('chevRight'))) : null,
         h('div', { class: 'side-row' }, h('span', { class: 'muted' }, 'Type'), h('span', null, q.type === 'code' ? `Coding (${q.code.language})` : q.type === 'mcq' ? (q.mcq.multiple ? 'Select all' : 'Multiple choice') : q.type === 'drag' ? ({ list: 'Put in order', parsons: 'Build the answer', match: 'Matching' }[q.drag.layout] || 'Sort into groups') : q.text.blanks.every(b => b.choices) ? 'Dropdown' : 'Type-in')),
         h('div', { class: 'side-row' }, h('span', { class: 'muted' }, 'Calculator'), h('span', { class: calcMode() === 'none' ? 'muted' : null }, CALC_NAMES[calcMode()] || '—')),
         h('div', { class: 'side-row' }, h('span', { class: 'muted' }, 'Grading'), h('span', null, st.locked ? 'Graded at the end' : q.mode === 'grade' ? 'Save & Grade' : 'Save only')),
@@ -1790,7 +1858,7 @@ function showShortcuts() {
   const r = (k, d) => h('tr', null, h('td', null, k.split(' / ').map((x, i) => [i ? ' / ' : null, h('kbd', null, x)])), h('td', null, d));
   modal('Keyboard shortcuts', h('table', { class: 'shortcuts' },
     r('Ctrl+Enter', 'Save & Grade'), r('Ctrl+S', 'Save only'), r("Ctrl+'", 'Run main program'),
-    r('Alt+← / Alt+→', 'Previous / next question'), r('Ctrl+B', 'Toggle notes side panel'), r('Ctrl+Shift+N', 'Notes page'),
+    r('Alt+← / Alt+→', 'Previous / next question'), r('Alt+F', 'Flag / unflag the question for review'), r('Alt+Shift+F', 'Next flagged question'), r('Ctrl+B', 'Toggle notes side panel'), r('Ctrl+Shift+N', 'Notes page'),
     r('Ctrl+Home', 'Assessment overview'), r('Ctrl+O', 'Open bank folder'), r('F5', 'Reload bank from disk'), r('F1', 'How to make questions'), r('Shift+F1', 'Question format reference'), r('Ctrl+Shift+L', 'Light / dark mode'), r('Ctrl+E', 'Export results (with AI explanations)'), r('Ctrl+M', 'Symbols panel (Greek, calculus, vectors…)'), r('Ctrl+J', 'Calculator (when the test allows one)'), r('Ctrl+,', 'Settings: ChatGPT key, model, theme'),
     r('Ctrl+Shift+O', 'Open bank file (.json)'), r('Ctrl+= / Ctrl+- / Ctrl+0', 'Zoom in / out / actual size'), r('F11', 'Full screen'), r('Esc', 'Close a pop-up or menu')));
 }
