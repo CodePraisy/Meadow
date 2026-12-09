@@ -678,6 +678,8 @@ To turn pace off for a bank, add `"pace": false`.
 
 The setting is fixed when an attempt starts, so changing the file doesn't affect an attempt already in progress. (Pace can be hidden by each student in **Settings › Show pace**.)
 
+**Pace in a timed test:** the question targets are stretched or shrunk so they add up to the time limit you picked (plus any extra time from **Extend time**), minus **2 minutes kept at the end to look back over your answers** (10% of the limit for tests under 20 minutes). For example, questions of 5, 5 and 10 minutes in a 30-minute test get 7, 7 and 14 minutes. *Overall pace* is measured against the test clock itself, so time on the overview or looking back counts, just as it does on the clock. When you are *On pace*, the time left on the clock is what the remaining questions need plus the review time; the side card shows both (*12m 30s for the rest + 2m 00s to review*).
+
 While paused, the **whole window is blurred and locked**: nothing behind the pause card can be clicked, typed into or reached with shortcuts, and the calculator is hidden too. Only the card stays sharp, with **Resume test** (or press **Enter**), **Extend time** and **Go to Home**.
 
 **Extra time** (`allowExtend`, default `false`):

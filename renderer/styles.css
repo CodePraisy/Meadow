@@ -993,3 +993,4 @@ td.pace-over { color: var(--warning-text); }
 .frac-chip:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .frac-ab { display: inline-grid; place-items: center; height: 18px; padding: 0 6px; border-radius: 999px; background: var(--primary); color: #fff; font-size: 11px; font-weight: 600; }
 .approx { margin-left: 8px; font-size: 14px; }
+.pace-need { margin: -2px 0 8px; text-align: right; }

@@ -810,8 +810,8 @@ async function showOverview() {
       h('td', null, h('span', { class: `type-chip ${q.type}` }, typeLabel), q.mode === 'save' ? h('span', { class: 'muted small' }, '  save only') : null),
       h('td', { class: 'muted small' }, q.topic || ''),
       h('td', null, showSc ? statusCell(sums[q.id]) : statusCell(sums[q.id] && { ...sums[q.id], status: sums[q.id].status === 'graded' ? 'saved' : sums[q.id].status })),
-      h('td', { class: 'right small nowrap ' + (paceOn() && q.paceMs && (sums[q.id]?.timeMs || 0) > q.paceMs ? 'pace-over' : 'muted') },
-        sums[q.id]?.timeMs >= 1000 ? fmtSpent(sums[q.id].timeMs) : '—', paceOn() && q.paceMs ? h('span', { class: 'muted' }, ` / ${fmtSpent(q.paceMs)}`) : null),
+      h('td', { class: 'right small nowrap ' + (paceOn() && q.paceMs && (sums[q.id]?.timeMs || 0) > paceTarget(q) ? 'pace-over' : 'muted'), title: paceOn() && q.paceMs ? paceTip(q) : null },
+        sums[q.id]?.timeMs >= 1000 ? fmtSpent(sums[q.id].timeMs) : '—', paceOn() && q.paceMs ? h('span', { class: 'muted' }, ` / ${fmtSpent(paceTarget(q))}`) : null),
       h('td', { class: 'right' }, showSc ? `${fmt((sums[q.id]?.best || 0) * q.points)}/${q.points}` : `—/${q.points}`)
     ));
   }
@@ -826,7 +826,7 @@ async function showOverview() {
         h('div', { class: 'muted small' }, `${b.questions.length} questions · ${answered} attempted`, b.shuffled ? ' · shuffled for this attempt' : '',
           ` · ${b.calculator === 'none' ? 'no calculator' : b.calculator === 'basic' ? 'four-function calculator' : 'scientific calculator'}`,
           (() => { const t = b.summary.reduce((s, x) => s + (x.timeMs || 0), 0); return t >= 60000 ? ` · ${fmtSpent(t)} spent` : ''; })(),
-          paceOn() ? [' ', pacePill(overallPace(), true)] : null)
+          paceOn() ? [' ', h('span', { id: 'ovPace' }, pacePill(overallPace(), true))] : null)
       ),
       h('div', { class: 'scorebox' },
         h('div', { class: 'muted small' }, 'Total score'),
@@ -1239,9 +1239,10 @@ function renderQuestionState() {
               : h('span', null, `${fmt(st.best * q.points)}/${q.points}  `, scoreBadge(st.best))),
         h('div', { class: 'side-row' }, h('span', { class: 'muted' }, 'Submissions'), h('span', null, String(st.submissions.length))),
         h('div', { class: 'side-row', title: 'Counted while this question is open, Meadow is in front and you are active. Saved with your progress.' },
-          h('span', { class: 'muted' }, 'Time on question'), h('span', null, h('span', { id: 'qTimeVal' }, fmtSpent(qTimeShown(), true)), paceOn() && q.paceMs ? h('span', { class: 'muted' }, ` / ${fmtSpent(q.paceMs)}`) : null)),
+          h('span', { class: 'muted' }, 'Time on question'), h('span', null, h('span', { id: 'qTimeVal' }, fmtSpent(qTimeShown(), true)), paceOn() && q.paceMs ? h('span', { class: 'muted', id: 'qTargetVal' }, ` / ${fmtSpent(paceTarget(q))}`) : null)),
         paceOn() && q.paceMs ? h('div', { class: 'pace-box', id: 'qPace', title: paceTip(q) }) : null,
-        paceOn() ? h('div', { class: 'side-row' }, h('span', { class: 'muted' }, 'Overall pace'), h('span', { id: 'qPaceAll' })) : null
+        paceOn() ? h('div', { class: 'side-row' }, h('span', { class: 'muted' }, 'Overall pace'), h('span', { id: 'qPaceAll' })) : null,
+        paceOn() ? h('div', { class: 'muted small pace-need', id: 'qPaceNeed', hidden: true }) : null
       )
     ),
     h('div', { class: 'card side-card' },
@@ -1966,18 +1967,47 @@ window.addEventListener('beforeunload', () => flushQTime());
 // earns up to its target; ahead = earned minus time actually spent on those questions.
 function paceOn() { return state.settings?.showPace !== false && !!state.bank?.questions.some(q => q.paceMs); }
 
+// In a timed test the question targets are scaled so they add up to the attempt's real time limit (with any extra
+// time from Extend) minus a little time to look back over answers: 2 minutes, or 10% of a limit under 20 minutes.
+// Then "on pace" and the time left on the clock agree. null outside a timed test (targets are used as written).
+const REVIEW_MS = 2 * 60000;
+function paceBudget() {
+  const b = state.bank;
+  const m = modeOf();
+  if (!b || m.mode !== 'test') return null;
+  const a = m.openTest || (m.attempt && m.attempt.finished ? m.attempt : null);
+  const limitMs = a ? (a.clock && a.clock.limitMs != null ? a.clock.limitMs : a.timeLimitMin ? (a.timeLimitMin + (a.extraMin || 0)) * 60000 : 0) : 0;
+  const sum = b.questions.reduce((s, q) => s + (q.paceMs || 0), 0);
+  if (!limitMs || !sum) return null;
+  const reviewMs = Math.min(REVIEW_MS, limitMs * 0.1);
+  return { limitMs, reviewMs, questionsMs: limitMs - reviewMs, scale: (limitMs - reviewMs) / sum };
+}
+function paceTarget(q) {
+  if (!q || !q.paceMs) return 0;
+  const b = paceBudget();
+  return b ? q.paceMs * b.scale : q.paceMs;
+}
+
 function paceTip(q) {
+  const b = paceBudget();
+  if (b) return `Target: ${fmtSpent(paceTarget(q), true)} (this question's share of your ${fmtSpent(b.limitMs)} limit, keeping ${fmtSpent(b.reviewMs)} at the end to look back over answers)`;
   const from = { question: 'set on this question', bank: 'the bank default', timeLimit: "this question's share of the time limit, by points" }[q.paceSource] || '';
   return `Target: ${fmtSpent(q.paceMs, true)}${from ? ` (${from})` : ''}`;
 }
 
+// Overall pace: every answered question earns its target time, any other question you have worked on earns up to
+// its target. In a timed test that is compared with the test clock itself (so time on the overview or looking back
+// counts too, exactly as it does on the clock); otherwise with the time spent on those questions.
 function overallPace() {
   const b = state.bank;
   if (!b) return null;
   const sums = Object.fromEntries((b.summary || []).map(s => [s.id, s]));
+  const ot = modeOf().openTest;
+  const budget = ot && ot.clock && ot.clock.limitMs != null ? paceBudget() : null;
   let earned = 0, spent = 0, any = false;
   for (const q of b.questions) {
     if (!q.paceMs) continue;
+    const target = paceTarget(q);
     const s = sums[q.id];
     let t = s?.timeMs || 0;
     let answered = !!s && (s.status === 'graded' || s.status === 'saved');
@@ -1985,7 +2015,11 @@ function overallPace() {
     if (!t && !answered) continue;
     any = true;
     spent += t;
-    earned += answered ? q.paceMs : Math.min(t, q.paceMs);
+    earned += answered ? target : Math.min(t, target);
+  }
+  if (budget) {
+    const elapsed = clockElapsed(ot.clock);
+    return any || elapsed >= 5000 ? earned - elapsed : null;
   }
   return any ? earned - spent : null;
 }
@@ -1994,7 +2028,29 @@ function pacePill(delta, long) {
   if (delta === null) return h('span', { class: 'pace-pill neutral' }, long ? 'Pace: not started' : '—');
   const cls = Math.abs(delta) < 15000 ? 'on' : delta > 0 ? 'ahead' : 'behind';
   const txt = cls === 'on' ? 'On pace' : `${fmtSpent(Math.abs(delta))} ${cls}${long ? ' of pace' : ''}`;
-  return h('span', { class: `pace-pill ${cls}`, title: 'Ahead or behind the target times of the questions you have worked on' }, txt);
+  const b = modeOf().openTest ? paceBudget() : null;
+  const title = b
+    ? `Compared with the test clock. Question targets add up to ${fmtSpent(b.questionsMs)}, leaving ${fmtSpent(b.reviewMs)} of your ${fmtSpent(b.limitMs)} to look back over answers.`
+    : 'Ahead or behind the target times of the questions you have worked on';
+  return h('span', { class: `pace-pill ${cls}`, title }, txt);
+}
+
+// "12m 30s for the rest + 2m 00s to review" (questions not answered yet, and the review time) for the side card in a timed test.
+function paceRemainingText() {
+  const b = paceBudget();
+  const ot = modeOf().openTest;
+  if (!b || !ot || ot.clock.limitMs == null) return '';
+  const sums = Object.fromEntries((state.bank.summary || []).map(s => [s.id, s]));
+  let need = 0;
+  for (const q of state.bank.questions) {
+    if (!q.paceMs) continue;
+    const s = sums[q.id];
+    let t = s?.timeMs || 0;
+    let answered = !!s && (s.status === 'graded' || s.status === 'saved');
+    if (state.view === 'question' && state.qv && q.id === state.qid) { t = qTimeShown(); answered = state.qv.state.submissions.length > 0; }
+    if (!answered) need += Math.max(0, paceTarget(q) - t);
+  }
+  return `${fmtSpent(need, true)} for the rest + ${fmtSpent(b.reviewMs)} to review`;
 }
 
 function renderPace() {
@@ -2002,17 +2058,25 @@ function renderPace() {
   const q = state.qv?.question;
   if (box && q?.paceMs) {
     const t = qTimeShown();
+    const target = paceTarget(q);
     const done = state.qv.state.submissions.length > 0;
-    const frac = t / q.paceMs;
+    const frac = t / target;
     const cls = frac > 1 ? 'behind' : frac > 0.8 ? 'close' : 'ahead';
     const msg = done
-      ? (t <= q.paceMs ? `Answered ${fmtSpent(q.paceMs - t, true)} under target` : `Answered ${fmtSpent(t - q.paceMs, true)} over target`)
-      : (t <= q.paceMs ? `${fmtSpent(q.paceMs - t, true)} left for this question` : `${fmtSpent(t - q.paceMs, true)} over target`);
+      ? (t <= target ? `Answered ${fmtSpent(target - t, true)} under target` : `Answered ${fmtSpent(t - target, true)} over target`)
+      : (t <= target ? `${fmtSpent(target - t, true)} left for this question` : `${fmtSpent(t - target, true)} over target`);
+    box.title = paceTip(q);
+    const tv = document.getElementById('qTargetVal');
+    if (tv) tv.textContent = ` / ${fmtSpent(target)}`;
     box.className = `pace-box ${cls}`;
     box.replaceChildren(h('div', { class: 'pace-bar' }, h('div', { class: 'pace-fill', style: { width: `${Math.min(100, frac * 100).toFixed(1)}%` } })), h('div', { class: 'pace-msg' }, msg));
   }
   const all = document.getElementById('qPaceAll');
   if (all) all.replaceChildren(pacePill(overallPace()));
+  const ov = document.getElementById('ovPace');
+  if (ov && modeOf().openTest?.clock?.running) ov.replaceChildren(pacePill(overallPace(), true)); // the clock keeps running on the overview
+  const need = document.getElementById('qPaceNeed');
+  if (need) { const txt = paceRemainingText(); need.textContent = txt; need.hidden = !txt; }
 }
 
 // ---------------------------------------------------------------- reset test
