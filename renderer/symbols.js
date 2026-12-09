@@ -104,17 +104,18 @@ document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'm') { e.preventDefault(); toggleSymbols(); }
 });
 
-// Typing "pi" turns into π (not inside a longer word like "spin" or "pivot"). Keeps the caret in place.
+// Typing "pi", "sqrt" or "cbrt" turns into π, √ or ∛ (not inside a longer word like "spin"). Keeps the caret in place.
 // Returns true when it changed the box.
-function autoPi(el) {
+const AUTO_SYMBOLS = { pi: 'π', sqrt: '√', cbrt: '∛' };
+function autoSymbols(el) {
   const v = el.value;
-  if (!/pi/i.test(v)) return false;
+  if (!/pi|sqrt|cbrt/i.test(v)) return false;
   const caret = el.selectionStart ?? v.length;
   let shift = 0;
-  const out = v.replace(/(^|[^A-Za-z])pi(?![A-Za-z])/gi, (all, pre, at) => {
-    const end = at + all.length;
-    if (end <= caret) shift += 1; // "pi" -> "π" is one character shorter
-    return `${pre}π`;
+  const out = v.replace(/(^|[^A-Za-z])(pi|sqrt|cbrt)(?![A-Za-z])/gi, (all, pre, word, at) => {
+    const sym = AUTO_SYMBOLS[word.toLowerCase()];
+    if (at + all.length <= caret) shift += word.length - sym.length;
+    return pre + sym;
   });
   if (out === v) return false;
   el.value = out;
@@ -122,14 +123,79 @@ function autoPi(el) {
   return true;
 }
 
+// Roots: √ ∛ ∜, or a superscript index before √ for any other (⁵√32). The index can be changed with ↑/↓ right
+// after the root sign, or with the − / + chip under an answer box.
+const SUP_DIGITS = '⁰¹²³⁴⁵⁶⁷⁸⁹';
+function rootSign(deg) {
+  return deg === 2 ? '√' : deg === 3 ? '∛' : deg === 4 ? '∜' : [...String(deg)].map(d => SUP_DIGITS[d]).join('') + '√';
+}
+// Every root sign in the text: { start, end, deg }. A superscript after a number or letter (x²√3) is a power, not an index.
+function rootsIn(v) {
+  const found = [];
+  const re = /[⁰¹²³⁴⁵⁶⁷⁸⁹]*√|∛|∜/g;
+  let m;
+  while ((m = re.exec(v))) {
+    let start = m.index, txt = m[0];
+    const sup = txt.length > 1 && txt.endsWith('√');
+    if (sup && start > 0 && /[A-Za-z0-9)\]}⟩!.π°'_]/.test(v[start - 1])) { start += txt.length - 1; txt = '√'; }
+    const deg = txt === '∛' ? 3 : txt === '∜' ? 4 : txt === '√' ? 2 : +[...txt.slice(0, -1)].map(c => SUP_DIGITS.indexOf(c)).join('');
+    found.push({ start, end: start + txt.length, deg });
+  }
+  return found;
+}
+// The root the caret belongs to: right after its sign (or its opening bracket), else the nearest one before the caret.
+function rootNearCaret(el, strict) {
+  const roots = rootsIn(el.value);
+  const c = el.selectionStart ?? el.value.length;
+  const at = roots.find(r => c === r.end || (c === r.end + 1 && el.value[r.end] === '('));
+  if (at || strict) return at || null;
+  return roots.filter(r => r.end <= c).pop() || roots[0] || null;
+}
+function setRootIndex(el, r, deg) {
+  deg = Math.max(2, Math.min(99, deg));
+  const sign = rootSign(deg);
+  const caret = el.selectionStart ?? el.value.length;
+  el.focus();
+  el.setSelectionRange(r.start, r.end);
+  if (!document.execCommand('insertText', false, sign)) { el.value = el.value.slice(0, r.start) + sign + el.value.slice(r.end); el.dispatchEvent(new Event('input', { bubbles: true })); }
+  const shift = sign.length - (r.end - r.start);
+  const pos = caret >= r.end ? caret + shift : caret <= r.start ? caret : r.start + sign.length;
+  el.setSelectionRange(pos, pos);
+  return deg;
+}
+// ↑ / ↓ right after a root sign changes its index (in answer boxes and the calculator).
+document.addEventListener('keydown', e => {
+  if ((e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+  const el = e.target;
+  if (!el || el.tagName !== 'INPUT' || el.disabled || el.readOnly || !el.dataset.roots) return;
+  const r = rootNearCaret(el, true);
+  if (!r) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  setRootIndex(el, r, r.deg + (e.key === 'ArrowUp' ? 1 : -1));
+}, true);
+
 // Live preview under math / number boxes.
 function mathPreview(field, opts) {
   const out = h('div', { class: 'math-preview' });
+  // Root index chip: ∛ − 3 + (shown even while the formula isn't finished)
+  const rootChip = () => {
+    const reviewing = typeof state !== 'undefined' && state.qv && state.qv.state && state.qv.state.finished;
+    const rt = !field.disabled && !field.readOnly && !reviewing ? rootNearCaret(field) : null;
+    if (rt) {
+      const step = d => h('button', {
+        type: 'button', class: 'root-step', title: d > 0 ? 'Higher root (↑)' : 'Lower root (↓)', disabled: rt.deg + d < 2 || rt.deg + d > 99,
+        onmousedown: e => e.preventDefault(),
+        onclick: () => { const cur = rootNearCaret(field); if (cur) setRootIndex(field, cur, cur.deg + d); }
+      }, d > 0 ? '+' : '−');
+      out.append(h('span', { class: 'frac-chip root-chip', title: 'Which root: 2 is a square root, 3 a cube root. ↑ / ↓ right after the root sign also changes it.' },
+        h('span', { class: 'frac-ab' }, rootSign(rt.deg)), 'Root', step(-1), h('b', null, String(rt.deg)), step(1)));
+    }
+  };
   const update = () => {
     const r = MeadowMath.preview(field.value, opts || {});
     out.classList.toggle('err', !r.ok);
     out.innerHTML = '';
-    if (!r.ok) { out.textContent = '⚠ ' + r.error; return; }
+    if (!r.ok) { out.textContent = '⚠ ' + r.error; rootChip(); return; }
     if (r.tex && !sameAsTyped(r.tex, field.value)) { // nothing new to show for e.g. "1"
       const m = h('span', { class: 'math-preview-tex' });
       try { m.innerHTML = katex.renderToString(r.tex, { throwOnError: false, output: 'html' }); } catch { m.textContent = field.value; }
@@ -151,8 +217,12 @@ function mathPreview(field, opts) {
         }
       }, h('span', { class: 'frac-ab' }, 'a/b'), `Convert to fraction: ${label}`));
     }
+    rootChip();
   };
+  field.dataset.roots = '1';
   field.addEventListener('input', update);
+  field.addEventListener('keyup', e => { if (e.key.startsWith('Arrow') || e.key === 'Home' || e.key === 'End') update(); });
+  field.addEventListener('click', update);
   update();
   return out;
 }

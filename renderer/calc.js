@@ -112,7 +112,7 @@ function buildCalc() {
     h('button', { class: 'icon-btn ghost', title: 'Hide the calculator (Ctrl+J)', onclick: () => toggleCalc(false) }, icon('close')));
 
   els.tex = h('div', { class: 'calc-tex', 'aria-hidden': 'true' });
-  els.input = h('input', { type: 'text', class: 'calc-input', spellcheck: false, autocomplete: 'off', 'aria-label': 'Calculation. Enter to calculate, Up and Down for history', placeholder: 'Type a calculation', value: calc.draft });
+  els.input = h('input', { type: 'text', class: 'calc-input', 'data-roots': '1', spellcheck: false, autocomplete: 'off', 'aria-label': 'Calculation. Enter to calculate, Up and Down for history', placeholder: 'Type a calculation', value: calc.draft });
   els.result = h('div', { class: 'calc-result', role: 'status', 'aria-live': 'polite' });
   els.copy = h('button', { class: 'btn btn-outline btn-sm', title: 'Copy the result', onclick: () => calc.last && copyText(resultText(true)) }, 'Copy');
   els.insert = h('button', { class: 'btn btn-primary btn-sm', onmousedown: e => e.preventDefault(), onclick: insertIntoAnswer }, icon('arrow'), 'Insert into answer');
@@ -158,7 +158,7 @@ function onCalcInput() {
     el.value = el.value.replace(/[*/-]/g, c => PRETTY[c]);
     el.setSelectionRange(a, b);
   }
-  autoPi(el); // "pi" -> π
+  autoSymbols(el); // pi, sqrt, cbrt -> π √ ∛
   calc.error = null;
   calc.histPos = -1;
   renderCalc();

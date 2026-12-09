@@ -995,3 +995,9 @@ td.pace-over { color: var(--warning-text); }
 .approx { margin-left: 8px; font-size: 14px; }
 .side-row:has(+ .pace-need:not([hidden])) { border-bottom: 0; padding-bottom: 2px; }
 .pace-need { margin: 0; padding: 0 0 10px; text-align: right; }
+.root-chip { cursor: default; gap: 6px; }
+.root-chip:hover { border-color: var(--border); background: transparent; }
+.root-chip b { min-width: 1.4em; text-align: center; font-variant-numeric: tabular-nums; }
+.root-step { width: 22px; height: 22px; padding: 0; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: inherit; font: inherit; line-height: 1; cursor: pointer; }
+.root-step:hover:not(:disabled) { border-color: var(--primary); }
+.root-step:disabled { opacity: .4; cursor: default; }

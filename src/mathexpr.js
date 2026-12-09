@@ -52,6 +52,8 @@
       .replace(/\*\*/g, '^').replace(/\\cdot|\\times/g, m => (m === '\\cdot' ? '·' : '×'))
       .replace(/\\(left|right)\b/g, '').replace(/\\([A-Za-z]+)/g, '$1');      // tolerate a little LaTeX
     for (const [k, v] of Object.entries(FRACS)) s = s.split(k).join(v);
+    // a superscript number right before √ (not after a number or letter) is the root's index: ⁵√32 = 2
+    s = s.replace(/(^|[^A-Za-z0-9)\]}⟩!.π°'_⁰¹²³⁴⁵⁶⁷⁸⁹])([⁰¹²³⁴⁵⁶⁷⁸⁹]+)√/g, (m, pre, d) => pre + '' + [...d].map(c => SUP[c]).join('') + '');
     // superscript runs -> ^(...)
     s = s.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻ⁿˣʸᶻᵗ⁽⁾]+/g, m => '^(' + [...m].map(c => SUP[c]).join('') + ')');
     // subscript runs -> _digits (part of a variable name)
@@ -101,6 +103,7 @@
         if (sub && out.length && out[out.length - 1].t === 'id') { out[out.length - 1].n += '_' + sub[1]; i += sub[0].length; }
         continue;
       }
+      if (c === '') { const j = s.indexOf('', i); out.push({ t: 'root', v: '√', deg: +s.slice(i + 1, j) }); i = j + 1; continue; }
       const map = {
         '+': 'op', '-': 'op', '*': 'op', '/': 'op', '^': 'op', '·': 'op', '×': 'op', '!': 'op', '°': 'op', '=': 'op',
         '(': 'lp', '[': 'lp', '{': 'lp', ')': 'rp', ']': 'rp', '}': 'rp', '⟨': 'la', '<': 'la', '⟩': 'ra', '>': 'ra',

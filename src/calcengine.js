@@ -62,6 +62,15 @@
         if (c === ',') basicOnly('A comma');
         out.push({ t: c === '|' ? 'bar' : c }); i++; continue;
       }
+      const idx = /^[⁰¹²³⁴⁵⁶⁷⁸⁹]+(?=√)/.exec(s.slice(i)); // ⁵√32: a superscript number before √ is the root's index
+      const prevT = out[out.length - 1];
+      if (idx && (!prevT || ['op', '(', ',', 'fn'].includes(prevT.t))) {
+        basicOnly('√');
+        const k = +[...idx[0]].map(ch => '⁰¹²³⁴⁵⁶⁷⁸⁹'.indexOf(ch)).join('');
+        out.push(k === 2 ? { t: 'fn', v: 'sqrt', radical: true } : k === 3 ? { t: 'fn', v: 'cbrt', radical: true } : { t: 'fn', v: 'root', radical: true, deg: k });
+        i += idx[0].length + 1; continue;
+      }
+      if (c === '∜') { basicOnly('∜'); out.push({ t: 'fn', v: 'root', radical: true, deg: 4 }); i++; continue; }
       if (c === '²' || c === '³') { basicOnly('Powers'); out.push({ t: 'sq', v: c === '²' ? 2 : 3 }); i++; continue; }
       if (s.startsWith('⁻¹', i)) { basicOnly('Inverses'); out.push({ t: 'inv' }); i += 2; continue; }
       if (c === '°') { basicOnly('Degrees'); out.push({ t: 'deg' }); i++; continue; }
@@ -206,6 +215,7 @@
         args = [parseBareArg()];
         bare = true;
       }
+      if (t.deg) args.push({ k: 'num', v: t.deg, s: String(t.deg) }); // ⁵√x is root(x, 5)
       if (args.length < min) fail(min === 2 ? `${label} needs two numbers, like ${fn === 'root' ? 'root(27, 3)' : `${fn}(5, 2)`}` : `${label} needs a number`);
       if (args.length > max) fail(`${label} takes ${max === 1 ? 'one number' : 'at most two numbers'}`);
       let node = { k: 'call', fn, args, bare, radical: !!t.radical };
