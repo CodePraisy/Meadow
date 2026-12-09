@@ -891,7 +891,10 @@ function currentAnswer() {
 
 const saveDraftSoon = debounce(() => {
   if (state.view !== 'question' || !state.qv) return;
-  meadow.saveDraft(state.bank.id, state.qid, currentAnswer()).catch(() => {});
+  const ans = currentAnswer();
+  state.qv.state.draft = ans; // pace counts a typed answer as answered
+  paceAnswered[`${state.bank.id}|${state.qid}`] = draftHasAnswer(ans);
+  meadow.saveDraft(state.bank.id, state.qid, ans).catch(() => {});
   autoSaveSoon();
 }, 700);
 
@@ -1999,30 +2002,63 @@ function paceTip(q) {
 // Overall pace: every answered question earns its target time, any other question you have worked on earns up to
 // its target. In a timed test that is compared with the test clock itself (so time on the overview or looking back
 // counts too, exactly as it does on the clock); otherwise with the time spent on those questions.
+// Has the student given an answer (saved, or typed / picked and kept as a draft)? In a test you usually just answer
+// and move on, so an unsaved answer counts too.
+function draftHasAnswer(a) {
+  if (!a) return false;
+  if (a.idk) return true;
+  if (Array.isArray(a.selected)) return a.selected.length > 0;
+  if (a.values) return Object.values(a.values).some(v => String(v ?? '').trim());
+  if (Array.isArray(a.order)) return a.order.length > 0;
+  if (a.placed) return Object.keys(a.placed).length > 0;
+  return !!a.files;
+}
+// Answers typed this session (bankId|qid -> has an answer), so pace is right before the summary is refreshed.
+const paceAnswered = {};
+// Time and answered-ness of every question, with the open question's live numbers.
+function paceRows() {
+  const b = state.bank;
+  const sums = Object.fromEntries((b.summary || []).map(s => [s.id, s]));
+  return b.questions.filter(q => q.paceMs).map(q => {
+    const s = sums[q.id];
+    let t = s?.timeMs || 0;
+    let answered = !!s && s.status !== 'unanswered';
+    const local = paceAnswered[`${b.id}|${q.id}`];
+    if (local !== undefined) answered = local || (!!s && (s.status === 'graded' || s.status === 'saved'));
+    const current = state.view === 'question' && state.qv && q.id === state.qid;
+    if (current) { t = qTimeShown(); answered = state.qv.state.submissions.length > 0 || draftHasAnswer(state.qv.state.draft); }
+    return { q, t, answered, current, target: paceTarget(q) };
+  });
+}
+
 function overallPace() {
   const b = state.bank;
   if (!b) return null;
-  const sums = Object.fromEntries((b.summary || []).map(s => [s.id, s]));
   const ot = modeOf().openTest;
   const budget = ot && ot.clock && ot.clock.limitMs != null ? paceBudget() : null;
   let earned = 0, spent = 0, any = false;
-  for (const q of b.questions) {
-    if (!q.paceMs) continue;
-    const target = paceTarget(q);
-    const s = sums[q.id];
-    let t = s?.timeMs || 0;
-    let answered = !!s && (s.status === 'graded' || s.status === 'saved');
-    if (state.view === 'question' && state.qv && q.id === state.qid) { t = qTimeShown(); answered = state.qv.state.submissions.length > 0; }
-    if (!t && !answered) continue;
+  for (const r of paceRows()) {
+    if (!r.t && !r.answered) continue;
     any = true;
-    spent += t;
-    earned += answered ? target : Math.min(t, target);
+    spent += r.t;
+    earned += r.answered ? r.target : Math.min(r.t, r.target);
   }
   if (budget) {
     const elapsed = clockElapsed(ot.clock);
     return any || elapsed >= 5000 ? earned - elapsed : null;
   }
   return any ? earned - spent : null;
+}
+
+// Time saved up on other questions (being ahead) that the open question can use: going back to a skipped question
+// when you are ahead gives it its own target plus that spare time.
+function spareForCurrent() {
+  const delta = overallPace();
+  if (delta === null) return 0;
+  const cur = paceRows().find(r => r.current);
+  if (!cur) return Math.max(0, delta);
+  const own = (cur.answered ? cur.target : Math.min(cur.t, cur.target)) - cur.t; // this question's own share of delta
+  return Math.max(0, delta - own);
 }
 
 function pacePill(delta, long) {
@@ -2041,16 +2077,8 @@ function paceRemainingText() {
   const b = paceBudget();
   const ot = modeOf().openTest;
   if (!b || !ot || ot.clock.limitMs == null) return '';
-  const sums = Object.fromEntries((state.bank.summary || []).map(s => [s.id, s]));
   let need = 0;
-  for (const q of state.bank.questions) {
-    if (!q.paceMs) continue;
-    const s = sums[q.id];
-    let t = s?.timeMs || 0;
-    let answered = !!s && (s.status === 'graded' || s.status === 'saved');
-    if (state.view === 'question' && state.qv && q.id === state.qid) { t = qTimeShown(); answered = state.qv.state.submissions.length > 0; }
-    if (!answered) need += Math.max(0, paceTarget(q) - t);
-  }
+  for (const r of paceRows()) if (!r.answered) need += Math.max(0, r.target - r.t);
   return `${fmtSpent(need, true)} for the rest + ${fmtSpent(b.reviewMs)} to review`;
 }
 
@@ -2060,12 +2088,17 @@ function renderPace() {
   if (box && q?.paceMs) {
     const t = qTimeShown();
     const target = paceTarget(q);
-    const done = state.qv.state.submissions.length > 0;
+    const done = state.qv.state.submissions.length > 0 || draftHasAnswer(state.qv.state.draft);
+    const spare = done ? 0 : spareForCurrent(); // time saved up on other questions
     const frac = t / target;
-    const cls = frac > 1 ? 'behind' : frac > 0.8 ? 'close' : 'ahead';
+    const usingSpare = !done && t > target && t <= target + spare;
+    const cls = usingSpare ? 'close' : frac > 1 ? 'behind' : frac > 0.8 ? 'close' : 'ahead';
+    const spareTxt = spare >= 15000 ? ` (+ ${fmtSpent(spare, true)} saved up)` : '';
     const msg = done
       ? (t <= target ? `Answered ${fmtSpent(target - t, true)} under target` : `Answered ${fmtSpent(t - target, true)} over target`)
-      : (t <= target ? `${fmtSpent(target - t, true)} left for this question` : `${fmtSpent(t - target, true)} over target`);
+      : t <= target ? `${fmtSpent(target - t, true)} left for this question${spareTxt}`
+        : usingSpare ? `Using time saved up: ${fmtSpent(target + spare - t, true)} left`
+          : `${fmtSpent(t - target - spare, true)} over target`;
     box.title = paceTip(q);
     const tv = document.getElementById('qTargetVal');
     if (tv) tv.textContent = ` / ${fmtSpent(target)}`;
