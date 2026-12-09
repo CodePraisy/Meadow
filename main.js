@@ -878,13 +878,23 @@ handle('win:action', action => {
   else if (action === 'devtools') wc.toggleDevTools();
   else if (action === 'reload') wc.reload();
   else if (action === 'quit') app.quit();
+  syncTitlebar();
   return wc.getZoomLevel();
 });
 // Match the window buttons (minimise / maximise / close) to the top bar.
 const TITLEBAR = { color: '#0f172a', symbolColor: '#cbd5e1', height: 48 };
+const titlebarNow = { color: TITLEBAR.color, symbolColor: TITLEBAR.symbolColor };
+// The top bar is 48 CSS pixels, so at 90% zoom it is 43 screen pixels: keep Windows' button strip the same height.
+function syncTitlebar() {
+  if (!win || win.isDestroyed() || typeof win.setTitleBarOverlay !== 'function' || process.platform === 'darwin') return;
+  const height = Math.max(24, Math.round(TITLEBAR.height * win.webContents.getZoomFactor()));
+  try { win.setTitleBarOverlay({ ...titlebarNow, height }); } catch {}
+}
 handle('win:titlebar', (color, symbolColor) => {
-  if (win && typeof win.setTitleBarOverlay === 'function' && /^#[0-9a-f]{6}$/i.test(color || '')) {
-    win.setTitleBarOverlay({ color, symbolColor: /^#[0-9a-f]{6}$/i.test(symbolColor || '') ? symbolColor : TITLEBAR.symbolColor, height: TITLEBAR.height });
+  if (/^#[0-9a-f]{6}$/i.test(color || '')) {
+    titlebarNow.color = color;
+    titlebarNow.symbolColor = /^#[0-9a-f]{6}$/i.test(symbolColor || '') ? symbolColor : TITLEBAR.symbolColor;
+    syncTitlebar();
   }
   return true;
 });
@@ -1001,6 +1011,8 @@ function createWindow() {
     }
   });
   win.setMenuBarVisibility(false);
+  win.webContents.on('did-finish-load', syncTitlebar); // zoom is remembered between runs
+  win.webContents.on('zoom-changed', () => setTimeout(syncTitlebar, 50));
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//i.test(url)) shell.openExternal(url);
