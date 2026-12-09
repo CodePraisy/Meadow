@@ -208,6 +208,7 @@ window.addEventListener('beforeunload', () => { if (state.bank) meadow.testPrese
 function setActiveNav() {
   const locked = isLocked();
   if (locked && state.drawerOpen) toggleDrawer(false);
+  if (locked || state.view !== 'question' || state.qv?.question?.type !== 'code') removeRefFloat(); // the floating quick reference belongs to coding questions
   $('#navOverview').hidden = !state.bank;
   $('#navNotes').hidden = !state.bank || locked;
   $('#navDrawer').hidden = !state.bank || state.view !== 'question' || locked;
@@ -1165,6 +1166,7 @@ async function showQuestion(qid) {
     ),
     h('div', { class: 'card-body question-body' },
       md(q.prompt, q.baseUrl),
+      q.type === 'code' ? (() => { const slot = h('div', { class: 'ref-slot' }); mountRefCard(slot); return slot; })() : null,
       h('div', { id: 'hintSlot' }),
       answer,
       h('div', { id: 'idkSlot' })
@@ -1720,13 +1722,17 @@ $('#drawerExternal').addEventListener('click', () => { if (state.drawerNote) mea
 (function resizer() {
   const r = $('#drawerResizer');
   const d = $('#drawer');
+  const saved = +localStorage.getItem('meadow-drawer-w');
+  if (saved) d.style.width = `${saved}px`;
+  r.title = 'Drag to resize. Double-click for the default width.';
+  r.addEventListener('dblclick', () => { d.style.width = ''; localStorage.removeItem('meadow-drawer-w'); });
   r.addEventListener('mousedown', e => {
     e.preventDefault();
     r.classList.add('dragging');
     const frames = d.querySelectorAll('iframe');
     frames.forEach(f => { f.style.pointerEvents = 'none'; });
-    const move = ev => { d.style.width = `${Math.min(Math.max(window.innerWidth - ev.clientX, 280), window.innerWidth - 420)}px`; };
-    const up = () => { r.classList.remove('dragging'); frames.forEach(f => { f.style.pointerEvents = ''; }); window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); };
+    const move = ev => { d.style.width = `${Math.min(Math.max(window.innerWidth - ev.clientX, 280), Math.round(window.innerWidth * 0.7))}px`; };
+    const up = () => { localStorage.setItem('meadow-drawer-w', parseInt(d.style.width, 10) || ''); r.classList.remove('dragging'); frames.forEach(f => { f.style.pointerEvents = ''; }); window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); };
     window.addEventListener('mousemove', move);
     window.addEventListener('mouseup', up);
   });

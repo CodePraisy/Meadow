@@ -245,7 +245,9 @@ h1, h2, h3 { letter-spacing: -.01em; }
 /* ---------- layout ---------- */
 .layout { flex: 1; display: flex; min-height: 0; }
 .view { flex: 1; overflow: auto; padding: 26px 32px 64px; min-width: 0; container-type: inline-size; }
-.drawer { width: 520px; background: var(--card); border-left: 1px solid var(--border); display: flex; flex-direction: column; min-width: 280px; }
+.drawer { width: min(440px, 38vw); max-width: 70vw; flex: none; overflow: hidden; background: var(--card); border-left: 1px solid var(--border); display: flex; flex-direction: column; min-width: 280px; }
+.drawer-body .markdown { overflow-wrap: anywhere; }
+.drawer-body .markdown table { display: block; overflow-x: auto; }
 .drawer-resizer { width: 5px; cursor: col-resize; background: transparent; margin-right: -5px; z-index: 5; transition: background .15s; }
 .drawer-resizer:hover, .drawer-resizer.dragging { background: var(--primary); }
 .drawer-head { display: flex; gap: 6px; padding: 8px; border-bottom: 1px solid var(--border); background: var(--surface-2); align-items: center; }
@@ -1007,3 +1009,29 @@ td.pace-over { color: var(--warning-text); }
 .topbar .badge-info { background: rgba(92, 124, 250, .2); color: #bac8ff; box-shadow: none; }
 .timer { line-height: 1; border: 0 !important; box-shadow: none; justify-content: center; }
 .timer .ico, .timer svg { flex: none; display: block; }
+/* Quick Reference card (coding questions) */
+.ref-slot { margin: 14px 0 6px; }
+.refcard { border: 1px solid var(--border); border-radius: 10px; background: var(--card); overflow: hidden; display: flex; flex-direction: column; }
+.ref-head { display: flex; align-items: center; gap: 10px; padding: 0 8px 0 18px; height: 46px; background: var(--primary-soft, var(--surface-2)); color: var(--primary-text, var(--text)); cursor: pointer; user-select: none; flex: none; }
+.ref-title { font-size: 15px; font-weight: 500; }
+.ref-note { font-size: 12.5px; }
+.ref-pick { font: inherit; font-size: 12.5px; padding: 2px 6px; border-radius: 6px; border: 1px solid var(--border); background: var(--card); color: var(--text); max-width: 220px; }
+.ref-btn { width: 30px; height: 30px; font-size: 15px; color: inherit; }
+.ref-fold { transition: transform .15s; }
+.refcard.collapsed .ref-fold { transform: rotate(180deg); }
+.refcard.collapsed .ref-body { display: none; }
+.ref-body { display: flex; min-height: 0; flex: 1; max-height: 440px; }
+.refcard.floating .ref-body { max-height: none; }
+.ref-tabs { flex: none; width: 190px; padding: 10px; display: flex; flex-direction: column; gap: 2px; overflow-y: auto; border-right: 1px solid var(--border); background: var(--surface-2); }
+.refcard.single .ref-tabs { display: none; }
+.ref-tab { text-align: center; padding: 9px 10px; border: 0; border-radius: 7px; background: transparent; color: var(--text); font: inherit; font-size: 14px; cursor: pointer; }
+.ref-tab:hover { background: var(--surface-3); }
+.ref-tab.active { background: var(--text-2); color: var(--card); }
+.ref-content { flex: 1; min-width: 0; overflow: auto; padding: 14px 22px; }
+.ref-content table { width: 100%; border-collapse: collapse; }
+.ref-content th, .ref-content td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.ref-placeholder { font-size: 13px; color: var(--muted); padding: 8px 12px; border: 1px dashed var(--border); border-radius: 8px; }
+.refcard.floating { position: fixed; z-index: 60; resize: both; min-width: 300px; min-height: 46px; box-shadow: 0 18px 50px rgba(0, 0, 0, .35); }
+.refcard.floating .ref-head { cursor: move; }
+.refcard.floating.collapsed { resize: none; height: auto !important; }
+.ref-head .grow { flex: 1; }
