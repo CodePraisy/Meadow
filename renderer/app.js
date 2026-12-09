@@ -1520,7 +1520,8 @@ async function doSubmit(wantGrade) {
       const latest = qv.state.submissions[0];
       if (latest?.graded) toast(scoresVisible() ? `Graded: ${pct(latest.score)}` : 'Graded (score hidden)'); else toast(qv.state.locked ? 'Answer saved' : 'Saved');
       const target = $('#answerSlot').firstChild && qv.state.correctAnswer && latest?.score >= 0.9999 ? $('#answerSlot') : $('#subsSlot');
-      target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      // Jump to the result only when grading; a plain save (Ctrl+S) keeps your place in the editor.
+      if (latest?.graded) target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       const m = modeOf();
       if (latest?.graded && latest.score < 0.9999 && m.mode === 'practice' && m.autoExplain && qv.ai?.hasKey && !latest.ai) {
         setTimeout(() => explainSub(latest.id), 50);
