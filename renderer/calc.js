@@ -158,6 +158,7 @@ function onCalcInput() {
     el.value = el.value.replace(/[*/-]/g, c => PRETTY[c]);
     el.setSelectionRange(a, b);
   }
+  autoPi(el); // "pi" -> π
   calc.error = null;
   calc.histPos = -1;
   renderCalc();

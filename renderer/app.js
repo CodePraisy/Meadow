@@ -977,6 +977,7 @@ function buildText(q, draft) {
     const field = b.multiline
       ? h('textarea', { 'data-blank': b.id, rows: b.rows, placeholder: b.placeholder || '', value: vals[b.id] ?? '', spellcheck: true })
       : h('input', { type: 'text', class: b.math ? 'math-input' : null, 'data-blank': b.id, placeholder: b.placeholder || (b.math ? 'e.g. 2xy + sin(z), ⟨1, 2, 3⟩' : b.numeric ? 'number (π, √, fractions ok)' : ''), value: vals[b.id] ?? '', spellcheck: false, autocomplete: 'off', style: b.width ? { width: b.width } : null });
+    if ((b.math || b.numeric) && !b.multiline) field.addEventListener('input', () => autoPi(field)); // "pi" -> π
     field.addEventListener('input', saveDraftSoon);
     field.addEventListener('keydown', e => { if (e.key === 'Enter' && !b.multiline && !e.ctrlKey) { e.preventDefault(); doSubmit(q.mode === 'grade'); } });
     return h('div', { class: 'blank' + (b.multiline ? ' multiline' : '') },

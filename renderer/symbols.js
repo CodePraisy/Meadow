@@ -104,6 +104,24 @@ document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'm') { e.preventDefault(); toggleSymbols(); }
 });
 
+// Typing "pi" turns into π (not inside a longer word like "spin" or "pivot"). Keeps the caret in place.
+// Returns true when it changed the box.
+function autoPi(el) {
+  const v = el.value;
+  if (!/pi/i.test(v)) return false;
+  const caret = el.selectionStart ?? v.length;
+  let shift = 0;
+  const out = v.replace(/(^|[^A-Za-z])pi(?![A-Za-z])/gi, (all, pre, at) => {
+    const end = at + all.length;
+    if (end <= caret) shift += 1; // "pi" -> "π" is one character shorter
+    return `${pre}π`;
+  });
+  if (out === v) return false;
+  el.value = out;
+  el.setSelectionRange(caret - shift, caret - shift);
+  return true;
+}
+
 // Live preview under math / number boxes.
 function mathPreview(field, opts) {
   const out = h('div', { class: 'math-preview' });
