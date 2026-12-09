@@ -535,6 +535,9 @@ function loadBank(p) {
     notesDirs,
     questions,
     shuffle: { sections: sectionShuffle, sectionOrder: isOn(manifest.shuffleSections) },
+    // Test clock: false (default) = it keeps running like a real exam, even if you leave or close Meadow.
+    // true = it pauses when you leave the test, and the test has a Pause button.
+    allowPause: isOn(manifest.allowPause ?? manifest.pauseEnabled ?? manifest.pausable ?? manifest.pause ?? false),
     errors
   };
 }

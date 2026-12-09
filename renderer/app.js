@@ -415,7 +415,7 @@ function buildModeCard(b) {
   const seg = h('div', { class: 'segmented' },
     h('button', { class: m.mode === 'practice' ? 'on' : '', onclick: () => {
       if (m.mode === 'practice') return;
-      if (m.openTest) toast(`Test attempt ${m.openTest.n} is paused. Its clock stops until you come back to Test mode.`);
+      if (m.openTest) toast(m.openTest.allowPause ? `Test attempt ${m.openTest.n} is paused. Its clock stops until you come back to Test mode.` : `Test attempt ${m.openTest.n} is still running: this test's clock doesn't pause.`, !m.openTest.allowPause);
       changeMode({ mode: 'practice' });
     } }, icon('book'), 'Practice'),
     h('button', { class: m.mode === 'test' ? 'on' : '', onclick: () => m.mode !== 'test' && changeMode({ mode: 'test' }) }, icon('clock'), 'Test'));
@@ -445,12 +445,13 @@ function buildModeCard(b) {
       h('div', null, h('b', null, `Attempt ${a.n} in progress. `), h('span', { class: 'muted' }, 'No hints, notes, correct answers or AI. Each question has a Save answer button; your last saved answer is graded when you finish.')),
       h('div', { class: 'mode-opts' },
         h('button', { class: 'btn btn-primary', onclick: doFinishTest }, icon('check'), 'Finish test & see results'),
+        m.openTest?.allowPause ? h('button', { class: 'btn btn-outline', onclick: () => doPauseTest(!m.openTest.userPaused) }, icon(m.openTest.userPaused ? 'play' : 'clock'), m.openTest.userPaused ? 'Resume' : 'Pause') : null,
         h('button', { class: 'btn btn-danger-outline', onclick: () => doResetTest(false), title: 'Throw this attempt away and start again' }, icon('reload'), 'Reset test'),
         autoSaveToggle(),
         h('span', { class: 'muted small' }, `Started ${timeAgo(a.startedAt)}`),
         m.openTest ? h('span', { class: 'time-left' }, clockText(m.openTest.clock)) : null,
         a.timeLimitMin ? null : h('span', { class: 'muted small' }, 'No time limit'),
-        h('span', { class: 'muted small' }, 'The clock pauses whenever you leave the test.')));
+        h('span', { class: 'muted small' }, m.openTest?.allowPause ? 'The clock pauses when you leave the test or press Pause.' : 'The clock keeps running even if you leave the test or close Meadow.')));
   } else {
     const a = m.attempt;
     const latest = (b.attempts?.list || []).slice(-1)[0];
@@ -480,7 +481,9 @@ function buildStartTest(b, n) {
     if (lim !== null && !(lim > 0)) return toast('Enter a time limit in minutes, or tick "No time limit".', true);
     const go = await askConfirm({
       title: `Start test attempt ${n}?`, iconName: 'clock', ok: 'Start test',
-      message: lim ? `You have ${lim} minute${lim === 1 ? '' : 's'}. The clock runs while you are in the test and pauses when you leave it or close Meadow.` : 'There is no time limit. Meadow still records how long you take.',
+      message: lim ? (b.allowPause
+        ? `You have ${lim} minute${lim === 1 ? '' : 's'}. The clock runs while you are in the test and pauses when you leave it, close Meadow or press Pause.`
+        : `You have ${lim} minute${lim === 1 ? '' : 's'}. The clock keeps running until you finish, even if you leave the test or close Meadow.`) : 'There is no time limit. Meadow still records how long you take.',
       detail: lim ? 'When the time runs out, your saved answers are graded automatically. No hints, notes, answers or AI during the test.' : 'No hints, notes, answers or AI during the test.'
     });
     if (!go) return;
@@ -1517,9 +1520,12 @@ function startTimerIfRunning() {
     el.onclick = () => { if (modeOf().mode !== 'test') changeMode({ mode: 'test' }); else showOverview(); };
     const c = ot.clock;
     el.classList.toggle('paused', !c.running);
-    el.title = !c.running ? `Test attempt ${ot.n} is paused. Click to go back to the test; the clock starts again when you do.`
-      : c.limitMs != null ? `Test attempt ${ot.n}: time left. Saved answers are graded automatically when it reaches 0. Leaving the test pauses the clock.`
-        : `Test attempt ${ot.n}: time used (no limit). Leaving the test pauses the clock.`;
+    const pauseNote = ot.allowPause ? 'Leaving the test pauses the clock.' : "This test's clock doesn't pause.";
+    el.title = ot.userPaused ? `Test attempt ${ot.n} is paused. Press Resume to start the clock again.`
+      : !c.running ? `Test attempt ${ot.n} is paused. Click to go back to the test; the clock starts again when you do.`
+        : c.limitMs != null ? `Test attempt ${ot.n}: time left. Saved answers are graded automatically when it reaches 0. ${pauseNote}`
+          : `Test attempt ${ot.n}: time used (no limit). ${pauseNote}`;
+    renderPauseCover();
     const tick = () => {
       el.hidden = false;
       const text = clockText(c);
@@ -1704,6 +1710,7 @@ setInterval(() => {
   const el = document.getElementById('qTimeVal');
   if (el) el.textContent = fmtSpent(qTimeShown(), true);
   renderPace();
+  renderPauseCover();
 }, 1000);
 window.addEventListener('blur', () => flushQTime());
 window.addEventListener('beforeunload', () => flushQTime());
@@ -1843,4 +1850,32 @@ function isBlankAnswer(q, a) {
   if (q.type === 'text') return !Object.values(a.values || {}).some(v => String(v).trim());
   if (q.type === 'drag') return a.order ? false : !Object.keys(a.placed || {}).length;
   return false; // code: starter files count as an answer once edited, which the draft comparison handles
+}
+
+// ---------------------------------------------------------------- pause (banks with "allowPause": true)
+async function doPauseTest(on) {
+  const mi = await safely(() => meadow.pauseTest(state.bank.id, on));
+  if (!mi) return;
+  state.bank.modeInfo = mi;
+  startTimerIfRunning();
+  toast(on ? 'Test paused. The clock is stopped.' : 'Test resumed. The clock is running.');
+  if (state.view === 'overview') showOverview();
+}
+
+// While paused with the Pause button the questions are covered, so the pause can't be used to keep working.
+function renderPauseCover() {
+  const ot = modeOf().openTest;
+  const show = !!(ot && ot.userPaused && modeOf().mode === 'test' && (state.view === 'question' || state.view === 'overview'));
+  let cover = document.getElementById('pauseCover');
+  if (!show) { cover?.remove(); return; }
+  if (cover) return;
+  cover = h('div', { id: 'pauseCover', class: 'pause-cover' },
+    h('div', { class: 'pause-card' },
+      icon('clock'),
+      h('h2', null, 'Test paused'),
+      h('p', { class: 'muted' }, `Attempt ${ot.n}: the clock is stopped and the questions are hidden until you resume.`),
+      h('div', { class: 'pause-actions' },
+        h('button', { class: 'btn btn-primary', onclick: () => doPauseTest(false) }, icon('play'), 'Resume test'),
+        h('button', { class: 'btn btn-outline', onclick: () => showHome() }, 'Go to Home'))));
+  document.body.append(cover);
 }

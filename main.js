@@ -98,18 +98,22 @@ function clockView(att) {
   // usedMs here excludes the current run, so the window can add (now - runningSince) itself
   return { running: c.running, runningSince: att.runningSince || null, usedMs: att.usedMs || 0, limitMs: c.limitMs, remainingMs: c.remainingMs };
 }
-function pauseTest(bankId) {
+function canPause(att) { return !!att && att.allowPause !== false; }
+function pauseTest(bankId, manual) {
   const att = openTestAttempt(bankId);
-  if (!att || !att.runningSince) return;
+  if (!att || !att.runningSince || !canPause(att)) return;
+  if (manual) att.userPaused = true;
   att.usedMs = clockOf(att).usedMs;
   att.runningSince = null;
   att.lastSeen = null;
   saveAttempts(bankId, attemptsIndex(bankId));
   clearTimeout(expiryTimers.get(bankId));
 }
-function resumeTest(bankId) {
+function resumeTest(bankId, manual) {
   const att = openTestAttempt(bankId);
   if (!att || att.runningSince) return;
+  if (att.userPaused && !manual) return; // paused with the Pause button: only Resume starts it again
+  att.userPaused = false;
   att.runningSince = new Date().toISOString();
   att.lastSeen = att.runningSince;
   saveAttempts(bankId, attemptsIndex(bankId));
@@ -118,6 +122,7 @@ function resumeTest(bankId) {
 // After a crash the clock may still say "running": count it only up to the last heartbeat.
 function recoverClock(bankId) {
   const att = openTestAttempt(bankId);
+  if (att && !canPause(att)) { scheduleExpiry(bankId); return; } // the clock kept running while Meadow was closed
   if (!att || !att.runningSince) return;
   const end = Math.max(Date.parse(att.runningSince), Date.parse(att.lastSeen || att.runningSince));
   att.usedMs = (att.usedMs || 0) + Math.max(0, end - Date.parse(att.runningSince));
@@ -149,7 +154,7 @@ function modeInfo(bankId) {
     testStartedAt: mode === 'test' && att ? att.startedAt : null,
     testFinishedAt: mode === 'test' && att ? att.finishedAt || null : null,
     // the open test attempt and its clock (paused unless you are in the test)
-    openTest: open ? { n: open.n, startedAt: open.startedAt, timeLimitMin: open.timeLimitMin || null, clock: clockView(open) } : null,
+    openTest: open ? { n: open.n, startedAt: open.startedAt, timeLimitMin: open.timeLimitMin || null, clock: clockView(open), allowPause: canPause(open), userPaused: !!open.userPaused } : null,
     defaultTimeLimit: m.lastTimeLimit ?? null
   };
 }
@@ -312,7 +317,7 @@ function summarize(bank) {
 function publicBank(bank) {
   return {
     id: bank.id, path: bank.path, root: bank.root, title: bank.title, description: bank.description,
-    timeLimitMinutes: bank.timeLimitMinutes, errors: bank.errors,
+    timeLimitMinutes: bank.timeLimitMinutes, errors: bank.errors, allowPause: !!bank.allowPause,
     isSample: path.resolve(bank.path) === path.resolve(SAMPLE_BANK),
     shuffled: orderedQuestions(bank.id) !== bank.questions,
     questions: orderedQuestions(bank.id).map((q, i) => ({
@@ -664,7 +669,7 @@ handle('attempt:new', async (bankId, opts = {}) => {
     if (lim !== null && (!Number.isFinite(lim) || lim <= 0)) throw new Error('Enter a time limit in minutes (or leave it empty for no limit).');
     if (lim !== null) lim = Math.min(lim, 24 * 60);
     // the clock starts now (you clicked Start inside the test) and pauses whenever you leave it
-    Object.assign(att, { finished: false, finishedAt: null, timeLimitMin: lim, usedMs: 0, runningSince: now.toISOString(), lastSeen: now.toISOString() });
+    Object.assign(att, { finished: false, finishedAt: null, timeLimitMin: lim, usedMs: 0, runningSince: now.toISOString(), lastSeen: now.toISOString(), allowPause: !!bank.allowPause });
     setModeInfo(bankId, { lastTimeLimit: lim });
   }
   store.save(key, { questions: {} }, true);
@@ -677,6 +682,15 @@ handle('attempt:new', async (bankId, opts = {}) => {
 
 // Look at (and, in practice mode, keep working on) another attempt.
 // The window says whether you are in the test right now; the clock runs only then.
+// Pause button (only when the bank allows pausing): the clock stops until you press Resume.
+handle('test:pause', async (bankId, on) => {
+  const att = openTestAttempt(bankId);
+  if (!att) throw new Error('There is no test in progress.');
+  if (!canPause(att)) throw new Error("This test can't be paused: its clock keeps running.");
+  if (on) pauseTest(bankId, true); else resumeTest(bankId, true);
+  return modeInfo(bankId);
+});
+
 handle('test:presence', async (bankId, here) => {
   if (!banks.has(bankId)) return null;
   for (const id of banks.keys()) if (id !== bankId || !here) pauseTest(id);

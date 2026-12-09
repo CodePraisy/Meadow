@@ -17,7 +17,7 @@ This is the step-by-step guide. For every field and option, see **QUESTION_FORMA
 11. [Notes](#11-notes)
 12. [Testing your questions and fixing errors](#12-testing-your-questions-and-fixing-errors)
 13. [Sharing a bank, and making one with AI](#13-sharing-a-bank-and-making-one-with-ai)
-14. [Pace: how long each question should take](#14-pace-how-long-each-question-should-take)
+14. [Pace, and pausing the test clock](#14-pace-and-pausing-the-test-clock)
 15. [Practice mode, Test mode, the AI tutor and exporting](#15-practice-mode-test-mode-the-ai-tutor-and-exporting)
 
 ---
@@ -51,6 +51,8 @@ Both can hold every question type, so you can switch later. **New bank from temp
 ```json
 {
   "title": "Week 3 Quiz",
+  "timeLimitMinutes": 20,
+  "allowPause": false,
   "questions": [
     {
       "id": "q1",
@@ -89,7 +91,7 @@ Both can hold every question type, so you can switch later. **New bank from temp
 }
 ```
 
-That is four kinds of question: multiple choice, a type-in number, a dropdown and a click-and-drag ordering. `"minutes": 2` on the last one is its **pace** target (section 14).
+That is four kinds of question: multiple choice, a type-in number, a dropdown and a click-and-drag ordering. `"timeLimitMinutes": 20` suggests a 20-minute limit in Test mode, and `"allowPause": false` (the default) means the test clock keeps running once started; set it to `true` to let students pause. `"minutes": 2` on the last question is its **pace** target. Both are explained in section 14.
 
 3. In Meadow: **Open bank › Open bank file**, then pick the file.
 4. Edit the file, save it, and press **F5** in Meadow to reload. Your answers are kept.
@@ -630,7 +632,7 @@ Notes in Markdown can include images (`![](diagram.png)`, relative to the note) 
 
 Then open it, press **Save & Grade** with each solution pasted in, and make sure everything scores 100%.
 
-## 14. Pace: how long each question should take
+## 14. Pace, and pausing the test clock
 
 Meadow always records how long you spend on each question (only while the question is open, Meadow is in front, and you have touched the mouse or keyboard in the last 3 minutes). Give questions a target time and Meadow also tells you whether you are **ahead or behind pace**.
 
@@ -660,7 +662,18 @@ Any of these work: `2`, `"2"`, `"1.5"`, `"90s"`, `"1:30"`, `"2 min"`, `"1h"`. A 
 
 **With a time limit, pace is automatic.** If the bank has `timeLimitMinutes`, every question with no target gets a share of the time limit by points (after taking away the questions that have their own `minutes`). A 60-minute test worth 30 points gives a 2-point question 4 minutes.
 
-To turn pace off for a bank, add `"pace": false`. Each student can also hide it in **Settings › Show pace**.
+To turn pace off for a bank, add `"pace": false`.
+
+**Pausing the test clock** (`allowPause`, default `false`):
+
+```json
+{ "title": "Week 3 Quiz", "timeLimitMinutes": 30, "allowPause": true, ... }
+```
+
+- `false` (or left out): in Test mode the clock keeps running like a real exam, even if the student leaves the test or closes Meadow. There is no Pause button.
+- `true`: the clock pauses whenever the student leaves the test, and the Mode card has a **Pause** button. While paused, the questions are hidden behind a *Test paused* screen until **Resume** is pressed.
+
+The setting is fixed when an attempt starts, so changing the file doesn't affect an attempt already in progress. Each student can also hide it in **Settings › Show pace**.
 
 **What you see:**
 
@@ -674,7 +687,7 @@ To turn pace off for a bank, add `"pace": false`. Each student can also hide it 
 Every bank's overview page has a **Mode** switch:
 
 - **Practice**: hints, notes, "Show correct answer" and the AI tutor are all available. Untick **Show my scores** to hide grades until you click *Reveal this score*. Tick **AI explains wrong answers automatically** to get an explanation as soon as an answer is wrong.
-- **Test**: click **Start attempt** after choosing a **time limit** (type minutes, use a quick pick, or tick *No time limit*; the bank's `timeLimitMinutes` is suggested). A countdown shows in the top bar, turns red in the last 5 minutes and warns you at 5 and 1 minutes. The clock only runs while you are in the test: it **pauses** when you switch to Practice, go to the home page, open another bank or close Meadow, and the top bar shows *paused*. Click the paused clock to go back; it starts again from where it stopped. When it reaches 0, your last saved answers (and anything typed but not saved) are graded automatically. During the test there are no hints, notes, answers or AI. Answers are only saved. When you click **Finish test & see results**, everything is graded at once and you can review it (the AI tutor turns back on for the review). Every attempt is kept: the **Test attempts** table shows each one with its time limit, how long it took and its score. Click **Review** to look back at one. When an attempt is finished, choose a time limit again and click **Start attempt N** to try again.
+- **Test**: click **Start attempt** after choosing a **time limit** (type minutes, use a quick pick, or tick *No time limit*; the bank's `timeLimitMinutes` is suggested). A countdown shows in the top bar, turns red in the last 5 minutes and warns you at 5 and 1 minutes. By default the clock **keeps running** like a real exam: switching to Practice, going home, opening another bank or closing Meadow does not stop it, and if it reaches 0 while you are away your saved answers are graded. If the bank has `"allowPause": true` (see section 14), the clock **pauses** whenever you leave the test (the top bar shows *paused*; click it to go back and the clock starts again from where it stopped), and a **Pause** button on the Mode card stops the clock and hides the questions until you press **Resume**. When it reaches 0, your last saved answers (and anything typed but not saved) are graded automatically. During the test there are no hints, notes, answers or AI. Answers are only saved. When you click **Finish test & see results**, everything is graded at once and you can review it (the AI tutor turns back on for the review). Every attempt is kept: the **Test attempts** table shows each one with its time limit, how long it took and its score. Click **Review** to look back at one. When an attempt is finished, choose a time limit again and click **Start attempt N** to try again.
 - **Attempts in Practice**: click **New practice attempt** to start over with blank answers. Your earlier practice attempts are kept, and **Open** switches back to one. Practice and test attempts are separate. The **Study timer…** button gives you a simple countdown for practice that grades nothing.
 - **Reset test**: while a test attempt is running, **Reset test** (on the Mode card, and in the button row above the question list) throws that attempt away: its saved answers and its clock are deleted and you are back at *Ready to start*. When no attempt is running, **Clear test history** deletes every finished test attempt. Practice answers are never touched.
 - **Autosave** (off by default): tick **Autosave** under any question, on the Mode card, or in **Settings**. Your answer is then saved (like pressing **Save**, never graded) a few seconds after you stop changing it and when you move to another question. Autosaves replace each other, so your list of submissions doesn't fill up; **Save & Grade** still works as usual. Handy in Test mode, where your last *saved* answer is what gets graded.

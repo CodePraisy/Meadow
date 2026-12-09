@@ -26,7 +26,7 @@ An offline app (Windows and Mac) for practising with your own question banks, in
 - **Practice mode** (hints, answers, optional hidden scores, AI tutor) and **Test mode** (no help, graded only when you finish)
 - **ChatGPT tutor** (optional): short explanations of why an answer is wrong and why the right one is right, plus follow-up questions. Saved with your submissions
 - **Export results** (Ctrl+E) to Markdown or JSON, including everything the AI tutor wrote
-- **Timed tests and multiple attempts**, like PrairieLearn: pick a time limit when you start a test attempt. The clock only runs while you are in the test (it pauses when you leave the test or close Meadow), and your saved answers are graded automatically when it hits 0. Practice and Test each keep numbered attempts you can go back to
+- **Timed tests and multiple attempts**, like PrairieLearn: pick a time limit when you start a test attempt. By default the clock keeps running like a real exam, even if you leave the test or close Meadow; a bank can set `"allowPause": true` so it pauses when you leave and gets a **Pause** button. Your saved answers are graded automatically when it hits 0. Practice and Test each keep numbered attempts you can go back to
 - A clean custom interface in light and dark mode: its own title bar, menus, pop-ups, tooltips and controls instead of the plain Windows ones. All progress is saved on this computer
 
 ## Where the answers come from
