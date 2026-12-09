@@ -429,6 +429,10 @@ function loadQuestion(entry, root, index, section, defaults = {}) {
   q.paceSource = q.paceMs ? 'question' : null;
   if (!q.paceMs && defaults.minutesPerPoint) { q.paceMs = Math.round(Number(defaults.minutesPerPoint) * q.points * 60000) || null; q.paceSource = q.paceMs ? 'bank' : null; }
   if (!q.paceMs && defaults.minutesPerQuestion) { q.paceMs = parseMinutes(defaults.minutesPerQuestion); q.paceSource = q.paceMs ? 'bank' : null; }
+  // Calculator for this question (or its section), when it differs from the bank's. null = use the bank's.
+  const calcRaw = info.calculator ?? info.calculatorMode ?? defaults.calculator;
+  q.calculator = parseCalculator(calcRaw);
+  if (calcRaw !== undefined && calcRaw !== null && !q.calculator) q.calcError = `${q.id}: "calculator" must be "none", "basic" or "advanced" (got ${JSON.stringify(calcRaw)}). Using the bank's calculator.`;
   if (!q.explanation && dir && exists(path.join(dir, 'explanation.md'))) q.explanation = fs.readFileSync(path.join(dir, 'explanation.md'), 'utf8');
 
   if (type === 'mcq') q.mcq = normalizeMcq(info, defaults);
@@ -476,7 +480,7 @@ function loadBank(p) {
   const sectionShuffle = [];
   if (Array.isArray(manifest.sections || manifest.zones)) {
     (manifest.sections || manifest.zones).forEach((s, si) => {
-      const defaults = { partialCredit: s.partialCredit ?? manifest.partialCredit, ...paceDefaults(s, manifest) };
+      const defaults = { partialCredit: s.partialCredit ?? manifest.partialCredit, ...paceDefaults(s, manifest), calculator: s.calculator ?? s.calculatorMode };
       sectionShuffle[si] = s.shuffle !== undefined ? isOn(s.shuffle) : shuffleAll;
       for (const e of asArray(s.questions)) entries.push({ entry: (e && e.id && !e.type && !e.prompt && Object.keys(e).length <= 2) ? e.id : e, section: s.title || s.name || null, sectionIndex: si, defaults });
     });
@@ -499,6 +503,7 @@ function loadBank(p) {
     try {
       const q = loadQuestion(entry, root, questions.length, section, defaults);
       q.sectionIndex = sectionIndex ?? 0;
+      if (q.calcError) errors.push(q.calcError);
       questions.push(q);
     } catch (e) {
       errors.push(e.message);
@@ -524,6 +529,9 @@ function loadBank(p) {
     }
   }
 
+  const bankCalcRaw = manifest.calculator ?? manifest.calculatorMode;
+  const bankCalc = parseCalculator(bankCalcRaw) || 'advanced';
+  if (bankCalcRaw !== undefined && bankCalcRaw !== null && !parseCalculator(bankCalcRaw)) errors.push(`bank: "calculator" must be "none", "basic" or "advanced" (got ${JSON.stringify(bankCalcRaw)}). Using "advanced".`);
   const notesDirs = asArray(manifest.notes || 'notes').map(d => path.resolve(root, d)).filter(isDir);
   return {
     id: bankIdFor(p),
@@ -538,8 +546,24 @@ function loadBank(p) {
     // Test clock: false (default) = it keeps running like a real exam, even if you leave or close Meadow.
     // true = it pauses when you leave the test, and the test has a Pause button.
     allowPause: isOn(manifest.allowPause ?? manifest.pauseEnabled ?? manifest.pausable ?? manifest.pause ?? false),
+    // Extra time: true = the start card's "Allow extra time" box is ticked by default (students can still change it).
+    allowExtend: isOn(manifest.allowExtend ?? manifest.allowExtraTime ?? manifest.extendTime ?? false),
+    // Calculator panel: "advanced" (default, scientific), "basic" (four-function) or "none".
+    calculator: bankCalc,
     errors
   };
+}
+
+// "none" | "basic" | "advanced", or null when the value isn't one of those (or isn't set).
+function parseCalculator(v) {
+  if (v === undefined || v === null || v === '') return null;
+  if (v === false || v === 0) return 'none';
+  if (v === true || v === 1) return 'advanced';
+  const k = String(v).toLowerCase().replace(/[s_-]+/g, '');
+  if (['none', 'no', 'off', 'false', 'disabled', 'nocalculator', '0'].includes(k)) return 'none';
+  if (['basic', 'fourfunction', '4function', 'four', 'simple', 'standard', 'arithmetic'].includes(k)) return 'basic';
+  if (['advanced', 'scientific', 'sci', 'full', 'on', 'yes', 'true', '1'].includes(k)) return 'advanced';
+  return null;
 }
 
 function isOn(v) { return v === true || ['true', 'yes', 'on', '1'].includes(String(v).toLowerCase()); }
@@ -571,7 +595,7 @@ function publicQuestion(q) {
   const base = {
     id: q.id, index: q.index, section: q.section, title: q.title, topic: q.topic, tags: q.tags,
     type: q.type, prompt: q.prompt, baseUrl: pathToFileURL(q.baseDir + path.sep).href,
-    points: q.points, maxAttempts: q.maxAttempts, mode: q.mode, hint: q.hint, reveal: q.reveal, paceMs: q.paceMs || null, paceSource: q.paceSource,
+    points: q.points, maxAttempts: q.maxAttempts, mode: q.mode, hint: q.hint, reveal: q.reveal, paceMs: q.paceMs || null, paceSource: q.paceSource, calculator: q.calculator || null,
     hasAnswer: !!(q.referenceAnswer || q.explanation || (q.mcq && q.mcq.gradable) || (q.text && q.text.gradable) || (q.drag && q.drag.gradable) || (q.code && Object.keys(q.code.solution).length))
   };
   if (q.mcq) base.mcq = { multiple: q.mcq.multiple, partialCredit: q.mcq.partialCredit, shuffle: q.mcq.shuffle, choices: q.mcq.choices.map(c => ({ id: c.id, text: c.text })) };
@@ -605,4 +629,4 @@ function publicQuestion(q) {
   return base;
 }
 
-module.exports = { loadBank, publicQuestion, bankIdFor, readFolderFiles, LANG_BY_EXT, normalizeDrag, seededShuffle, parseMinutes, orderQuestions };
+module.exports = { parseCalculator, loadBank, publicQuestion, bankIdFor, readFolderFiles, LANG_BY_EXT, normalizeDrag, seededShuffle, parseMinutes, orderQuestions };

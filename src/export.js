@@ -85,6 +85,7 @@ function fmtTime(ms) {
 function answerMarkdown(q, s, data) {
   const lines = [];
   const a = s.answer || {};
+  if (a.idk) return "_I don't know_ (chose not to answer, scored 0)";
   if (q.type === 'mcq') {
     const sel = new Set(a.selected || []);
     const res = Object.fromEntries((s.choiceResults || []).map(c => [c.id, c]));

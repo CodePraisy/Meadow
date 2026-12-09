@@ -19,6 +19,7 @@
       <button class="nav-btn" id="navDrawer" title="Notes side panel (Ctrl+B)" hidden>Notes panel</button>
     </div>
     <div class="tb-group">
+      <button class="nav-btn icon" id="calcBtn" title="Calculator (Ctrl+J)" hidden></button>
       <button class="nav-btn icon sym-btn" id="symbolsBtn" data-cmd="symbols" title="Symbols panel: Greek, calculus, vectors (Ctrl+M)">Σ</button>
       <button class="nav-btn icon" id="themeBtn" title="Light / dark mode (Ctrl+Shift+L)"></button>
       <button class="nav-btn icon" id="settingsBtn" data-cmd="settings" title="Settings: ChatGPT key, theme (Ctrl+,)"></button>
@@ -29,6 +30,8 @@
 
   <div class="layout">
     <main id="view" class="view"></main>
+    <div class="calc-resizer" id="calcResizer" title="Drag to resize. Double-click for the default width." hidden></div>
+    <aside class="calc" id="calc" aria-label="Calculator" hidden></aside>
     <div class="drawer-resizer" id="drawerResizer" hidden></div>
     <aside class="drawer" id="drawer" hidden>
       <div class="drawer-head">
@@ -47,10 +50,12 @@
   <script src="../node_modules/monaco-editor/min/vs/loader.js"></script>
   <script src="markdown.js"></script>
   <script src="../src/mathexpr.js"></script>
+  <script src="../src/calcengine.js"></script>
   <script src="ui.js"></script>
   <script src="app.js"></script>
   <script src="drag.js"></script>
   <script src="symbols.js"></script>
+  <script src="calc.js"></script>
   <script src="updates.js"></script>
 </body>
 </html>

@@ -18,8 +18,11 @@ Press **F5** after you edit any file to reload the bank. Your progress is kept a
   "title": "Practice Test 1",
   "description": "Shown on the overview page (Markdown).",
   "timeLimitMinutes": 75,
+  "allowPause": false,
+  "allowExtend": false,
+  "calculator": "advanced",
   "sections": [
-    { "title": "Part A", "questions": [ /* questions */ ] },
+    { "title": "Part A (no calculator)", "calculator": "none", "questions": [ /* questions */ ] },
     { "title": "Part B", "questions": [ /* questions */ ] }
   ]
 }
@@ -29,7 +32,9 @@ Press **F5** after you edit any file to reload the bank. Your progress is kept a
 - In a **folder bank**, a question entry can be just its folder name — `"questions": ["heap-mcq", "k-largest"]` — and Meadow reads `questions/heap-mcq/info.json`. If `bank.json` lists no questions, every folder under `questions/` is loaded in name order.
 - `timeLimitMinutes` (optional) is the suggested time limit when you start a Test attempt (you can change it each time) and the default for the Practice study timer.
 - `notes` (optional, folder banks): a folder or list of folders of notes. Defaults to `notes/`.
-- `allowPause` (optional, default `false`): `false` = in Test mode the clock keeps running like a real exam, even if you leave the test or close Meadow. `true` = the clock pauses when you leave the test, and there is a **Pause** button that hides the questions until you resume. Also accepted: `pauseEnabled`.
+- `allowPause` (optional, default `false`): `false` = in Test mode the clock keeps running like a real exam, even if you leave the test or close Meadow. `true` = the clock pauses when you leave the test, and there is a **Pause** button that hides the questions until you resume. Also accepted: `pauseEnabled`. While paused the whole window is blurred and locked until **Resume** (or Enter).
+- `allowExtend` (optional, default `false`): whether **Allow extra time (Extend button)** starts ticked when a timed test attempt starts. With it on, **Extend time** adds minutes during the test. With it off, Extend time can still be unlocked after a warning, and the attempt is marked *extra time unlocked during the test*. Also accepted: `allowExtraTime`.
+- `calculator` (optional, default `"advanced"`): the calculator panel (Ctrl+J). `"advanced"` / `"scientific"` = scientific (powers, roots, logs, trig and inverse trig in degrees or radians, factorials, `|x|`, π, e, E notation, fractions); `"basic"` / `"four-function"` = + − × ÷, %, decimals, negatives, brackets; `"none"` = no calculator. Put it on a **section** or a **question** to change it just there (question wins over section, section over bank). A test attempt keeps the setting it started with.
 - **Shuffle** (optional, off by default): `"shuffle": true` on a section shows its questions in random order; `"shuffleQuestions": true` on the bank does that for every section (a section can opt out with `"shuffle": false`); `"shuffleSections": true` on the bank shuffles the order of the sections. A new order is picked for each attempt and kept while you work.
 - **Pace** (optional): `minutesPerQuestion` (same target for every question) or `minutesPerPoint` (target = points × this), on the bank or on a section. A question's own `minutes` wins. With `timeLimitMinutes`, questions that have no target share the rest of the limit by points. `"pace": false` turns pace off.
 
@@ -45,6 +50,7 @@ Press **F5** after you edit any file to reload the bank. Your progress is kept a
 | `topic` | Short label shown in the list |
 | `mode` | `"grade"` → **Save & Grade** + **Save only** buttons. `"save"` → only **Save** (not auto-graded). Default: `grade` if the question has an answer key or tests, otherwise `save`. |
 | `maxAttempts` | Limit graded attempts (default unlimited) |
+| `calculator` | `"advanced"`, `"basic"` or `"none"` for this question only (default: the section's or bank's). |
 | `minutes` | Pace target: how long the question should take (`2`, `"90s"`, `"1:30"`; a bare number is minutes). Meadow shows whether the student is ahead or behind. |
 | `hint` | Markdown shown when the student clicks **Show hint** |
 | `explanation` | Markdown shown in the **Correct answer** panel (or `explanation.md`) |
@@ -326,4 +332,4 @@ Shown inside the app: Markdown (with math and code highlighting), PDF, images, H
 
 ## Prompt for making a bank with an AI assistant
 
-> Make a Meadow practice test as a single JSON file following this format: [paste this guide]. Topic: ___. Include ___ multiple-choice, ___ select-all, ___ dropdown, ___ click-and-drag (ordering, groups or matching), ___ type-in (use `numeric` where the answer is a number, and `"math": true` with the formula in `answer` where the answer is an expression, vector like `<1,2,3>` or equation like `z = 2x + 3y`), ___ Java coding questions using the `Grader` test harness (with `Solution.java`, `Main.java`, hidden `Tests.java` and a `solution`), and one `essay` question with `mode: "save"` and a `referenceAnswer`. Give every question a unique `id`, `points`, `topic` and an `explanation`. Double every backslash in LaTeX.
+> Make a Meadow practice test as a single JSON file following this format: [paste this guide]. Topic: ___. Include ___ multiple-choice, ___ select-all, ___ dropdown, ___ click-and-drag (ordering, groups or matching), ___ type-in (use `numeric` where the answer is a number, and `"math": true` with the formula in `answer` where the answer is an expression, vector like `<1,2,3>` or equation like `z = 2x + 3y`), ___ Java coding questions using the `Grader` test harness (with `Solution.java`, `Main.java`, hidden `Tests.java` and a `solution`), and one `essay` question with `mode: "save"` and a `referenceAnswer`. Give every question a unique `id`, `points`, `topic` and an `explanation`. Set `"calculator"` on the bank to `"advanced"`, `"basic"` or `"none"` (and on any section or question that needs a different one). Double every backslash in LaTeX.

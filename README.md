@@ -24,6 +24,10 @@ An offline app (Windows and Mac) for practising with your own question banks, in
 - **Notes** (Markdown with math, PDF, images, code) on their own page or in a side panel next to a question
 - **Math answers** (Calc 3 ready): formulas, vectors and plane equations are checked by value, so any equivalent form counts. Live preview under the box, and a **Σ symbols panel** (Ctrl+M) with Greek, calculus and vector symbols
 - **Practice mode** (hints, answers, optional hidden scores, AI tutor) and **Test mode** (no help, graded only when you finish)
+- **Built-in calculator** (Ctrl+J) in a resizable side panel: scientific (default), four-function, or none, set per bank, section or question with `"calculator"`. History, memory, Ans, fractions, degrees/radians, and **Insert into answer**
+- **I don't know**: a small separate button under each question for giving up on purpose; it scores 0 points
+- **Extra time**: tick *Allow extra time* when a test starts to get an **Extend time** button (unlocking it later works too, with a warning, and the attempt is marked)
+- A **code editor** styled to match light and dark mode, with a resizable editor, code size buttons, and a Run console with input and exit status
 - **ChatGPT tutor** (optional): short explanations of why an answer is wrong and why the right one is right, plus follow-up questions. Saved with your submissions
 - **Export results** (Ctrl+E) to Markdown or JSON, including everything the AI tutor wrote
 - **Timed tests and multiple attempts**, like PrairieLearn: pick a time limit when you start a test attempt. By default the clock keeps running like a real exam, even if you leave the test or close Meadow; a bank can set `"allowPause": true` so it pauses when you leave and gets a **Pause** button. Your saved answers are graded automatically when it hits 0. Practice and Test each keep numbered attempts you can go back to
@@ -90,6 +94,7 @@ Coding questions use the compilers on your PATH (Java needs a JDK; Python needs 
 | `Ctrl+B` | Notes side panel |
 | `Ctrl+Shift+L` | Light / dark mode |
 | `Ctrl+M` | Symbols panel (Greek, calculus, vectors…) |
+| `Ctrl+J` | Calculator (when the bank allows one) |
 | `Ctrl+E` | Export results (with AI explanations) |
 | `Ctrl+,` | Settings: ChatGPT key, model, theme |
 | `F5` | Reload the bank after editing files |

@@ -90,7 +90,8 @@ function openTestAttempt(bankId) {
 // home, another bank, closing Meadow) pauses it. usedMs is the time used so far; runningSince is set while it runs.
 function clockOf(att) {
   const used = (att.usedMs || 0) + (att.runningSince ? Math.max(0, Date.now() - Date.parse(att.runningSince)) : 0);
-  const limitMs = att.timeLimitMin ? att.timeLimitMin * 60000 : null;
+  // extra time added with Extend counts on top of the limit chosen at the start
+  const limitMs = att.timeLimitMin ? (att.timeLimitMin + (att.extraMin || 0)) * 60000 : null;
   return { usedMs: used, limitMs, remainingMs: limitMs === null ? null : Math.max(0, limitMs - used), running: !!att.runningSince };
 }
 function clockView(att) {
@@ -147,14 +148,14 @@ function modeInfo(bankId) {
     mode,
     showScores: m.showScores !== false,
     autoExplain: m.autoExplain !== false,
-    attempt: att ? { n: att.n, startedAt: att.startedAt, finished: !!att.finished, finishedAt: att.finishedAt || null, finishedBy: att.finishedBy || null, timeLimitMin: att.timeLimitMin || null, usedMs: att.finished ? att.usedMs ?? null : null } : null,
+    attempt: att ? { n: att.n, startedAt: att.startedAt, finished: !!att.finished, finishedAt: att.finishedAt || null, finishedBy: att.finishedBy || null, timeLimitMin: att.timeLimitMin || null, extraMin: att.extraMin || 0, extendUnlocked: !!att.extendUnlocked, usedMs: att.finished ? att.usedMs ?? null : null } : null,
     attemptCount: attemptsIndex(bankId)[mode].list.length,
     testNotStarted: mode === 'test' && !att,
     testFinished: mode === 'test' && !!att && !!att.finished,
     testStartedAt: mode === 'test' && att ? att.startedAt : null,
     testFinishedAt: mode === 'test' && att ? att.finishedAt || null : null,
     // the open test attempt and its clock (paused unless you are in the test)
-    openTest: open ? { n: open.n, startedAt: open.startedAt, timeLimitMin: open.timeLimitMin || null, clock: clockView(open), allowPause: canPause(open), userPaused: !!open.userPaused } : null,
+    openTest: open ? { n: open.n, startedAt: open.startedAt, timeLimitMin: open.timeLimitMin || null, clock: clockView(open), allowPause: canPause(open), userPaused: !!open.userPaused, allowExtend: !!open.allowExtend, extendUnlocked: !!open.extendUnlocked, extraMin: open.extraMin || 0 } : null,
     defaultTimeLimit: m.lastTimeLimit ?? null
   };
 }
@@ -197,7 +198,7 @@ function attemptsView(bank) {
       const hidden = mode === 'test' && !a.finished;
       return {
         n: a.n, startedAt: a.startedAt, finishedAt: a.finishedAt || null, finished: !!a.finished, finishedBy: a.finishedBy || null,
-        timeLimitMin: a.timeLimitMin || null, usedMs: a.usedMs ?? null,
+        timeLimitMin: a.timeLimitMin || null, usedMs: a.usedMs ?? null, extraMin: a.extraMin || 0, extendUnlocked: !!a.extendUnlocked,
         earned: hidden ? null : sc.earned, max: sc.max, answered: sc.answered
       };
     })
@@ -275,6 +276,8 @@ function aiKey() {
 }
 
 async function gradeAnswer(q, answer) {
+  // "I don't know": a deliberate give-up, worth 0 points
+  if (answer && answer.idk) return { score: 0, earned: 0, max: q.points, idk: true };
   const sub = {};
   if (q.type === 'mcq') Object.assign(sub, grade.gradeMcq(q, answer));
   else if (q.type === 'text') Object.assign(sub, grade.gradeText(q, answer));
@@ -314,10 +317,16 @@ function summarize(bank) {
   });
 }
 
+// The calculator in use: an open test attempt keeps the setting it started with.
+function calculatorFor(bank) {
+  const open = modeName(bank.id) === 'test' ? openTestAttempt(bank.id) : null;
+  return (open && open.calculator) || bank.calculator || 'advanced';
+}
+
 function publicBank(bank) {
   return {
     id: bank.id, path: bank.path, root: bank.root, title: bank.title, description: bank.description,
-    timeLimitMinutes: bank.timeLimitMinutes, errors: bank.errors, allowPause: !!bank.allowPause,
+    timeLimitMinutes: bank.timeLimitMinutes, errors: bank.errors, allowPause: !!bank.allowPause, allowExtend: !!bank.allowExtend, calculator: calculatorFor(bank),
     isSample: path.resolve(bank.path) === path.resolve(SAMPLE_BANK),
     shuffled: orderedQuestions(bank.id) !== bank.questions,
     questions: orderedQuestions(bank.id).map((q, i) => ({
@@ -529,7 +538,7 @@ handle('question:submit', async (bankId, qid, answer, wantGrade, opts = {}) => {
   }
   qp.submissions.push(sub);
   if (qp.submissions.length > 30) qp.submissions = qp.submissions.slice(-30);
-  qp.draft = answer;
+  if (!(answer && answer.idk)) qp.draft = answer; // "I don't know" keeps the draft you had typed
   store.save(k, store.progress(k), true);
   return questionView(bankId, qid);
 });
@@ -669,7 +678,9 @@ handle('attempt:new', async (bankId, opts = {}) => {
     if (lim !== null && (!Number.isFinite(lim) || lim <= 0)) throw new Error('Enter a time limit in minutes (or leave it empty for no limit).');
     if (lim !== null) lim = Math.min(lim, 24 * 60);
     // the clock starts now (you clicked Start inside the test) and pauses whenever you leave it
-    Object.assign(att, { finished: false, finishedAt: null, timeLimitMin: lim, usedMs: 0, runningSince: now.toISOString(), lastSeen: now.toISOString(), allowPause: !!bank.allowPause });
+    Object.assign(att, { finished: false, finishedAt: null, timeLimitMin: lim, usedMs: 0, runningSince: now.toISOString(), lastSeen: now.toISOString(), allowPause: !!bank.allowPause, calculator: bank.calculator || 'advanced',
+      // Extend button: chosen on the start card (the bank's allowExtend is the default). Unlocking it later is allowed but recorded.
+      allowExtend: opts.allowExtend !== undefined ? !!opts.allowExtend : !!bank.allowExtend, extraMin: 0, extensions: [] });
     setModeInfo(bankId, { lastTimeLimit: lim });
   }
   store.save(key, { questions: {} }, true);
@@ -688,6 +699,26 @@ handle('test:pause', async (bankId, on) => {
   if (!att) throw new Error('There is no test in progress.');
   if (!canPause(att)) throw new Error("This test can't be paused: its clock keeps running.");
   if (on) pauseTest(bankId, true); else resumeTest(bankId, true);
+  return modeInfo(bankId);
+});
+
+// Extend: add extra minutes to the open attempt. If extra time wasn't turned on when it started, the window
+// must say unlock=true (after warning you); the attempt then shows that extra time was unlocked during the test.
+handle('test:extend', async (bankId, minutes, unlock) => {
+  await expireIfDue(bankId);
+  const att = openTestAttempt(bankId);
+  if (!att) throw new Error('There is no test in progress.');
+  if (!att.timeLimitMin) throw new Error('This attempt has no time limit, so there is nothing to extend.');
+  const min = Number(minutes);
+  if (!Number.isFinite(min) || min <= 0 || min > 240) throw new Error('Choose between 1 and 240 extra minutes.');
+  if (!att.allowExtend && !att.extendUnlocked) {
+    if (!unlock) throw new Error('Extra time was not turned on when this attempt started.');
+    att.extendUnlocked = true;
+  }
+  att.extraMin = Math.round(((att.extraMin || 0) + min) * 100) / 100;
+  (att.extensions = att.extensions || []).push({ min, at: new Date().toISOString(), unlockedLate: !att.allowExtend });
+  saveAttempts(bankId, attemptsIndex(bankId));
+  scheduleExpiry(bankId);
   return modeInfo(bankId);
 });
 
@@ -723,7 +754,7 @@ handle('bank:export', async bankId => {
   });
   if (r.canceled || !r.filePath) return null;
   const format = r.filePath.toLowerCase().endsWith('.json') ? 'json' : 'md';
-  const label = mi.attempt ? `${mi.mode} · attempt ${mi.attempt.n}${mi.attempt.timeLimitMin ? ` (${mi.attempt.timeLimitMin}-minute limit${mi.attempt.finishedBy === 'time' ? ', time ran out' : ''})` : ''}` : mi.mode;
+  const label = mi.attempt ? `${mi.mode} · attempt ${mi.attempt.n}${mi.attempt.timeLimitMin ? ` (${mi.attempt.timeLimitMin}-minute limit${mi.attempt.extraMin ? ` + ${mi.attempt.extraMin} min extra time${mi.attempt.extendUnlocked ? ' unlocked during the test' : ''}` : ''}${mi.attempt.finishedBy === 'time' ? ', time ran out' : ''})` : ''}` : mi.mode;
   const shown = { ...bank, questions: orderedQuestions(bankId).map((q, i) => ({ ...q, index: i })) };
   const text = exporter.build(shown, store.progress(pkey(bankId)), label, testLocked(bankId), format);
   fs.writeFileSync(r.filePath, text, 'utf8');

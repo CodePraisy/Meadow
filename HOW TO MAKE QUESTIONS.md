@@ -17,7 +17,7 @@ This is the step-by-step guide. For every field and option, see **QUESTION_FORMA
 11. [Notes](#11-notes)
 12. [Testing your questions and fixing errors](#12-testing-your-questions-and-fixing-errors)
 13. [Sharing a bank, and making one with AI](#13-sharing-a-bank-and-making-one-with-ai)
-14. [Pace, and pausing the test clock](#14-pace-and-pausing-the-test-clock)
+14. [Pace, pausing, extra time and the calculator](#14-pace-pausing-extra-time-and-the-calculator)
 15. [Practice mode, Test mode, the AI tutor and exporting](#15-practice-mode-test-mode-the-ai-tutor-and-exporting)
 
 ---
@@ -53,6 +53,8 @@ Both can hold every question type, so you can switch later. **New bank from temp
   "title": "Week 3 Quiz",
   "timeLimitMinutes": 20,
   "allowPause": false,
+  "allowExtend": false,
+  "calculator": "advanced",
   "questions": [
     {
       "id": "q1",
@@ -91,7 +93,7 @@ Both can hold every question type, so you can switch later. **New bank from temp
 }
 ```
 
-That is four kinds of question: multiple choice, a type-in number, a dropdown and a click-and-drag ordering. `"timeLimitMinutes": 20` suggests a 20-minute limit in Test mode, and `"allowPause": false` (the default) means the test clock keeps running once started; set it to `true` to let students pause. `"minutes": 2` on the last question is its **pace** target. Both are explained in section 14.
+That is four kinds of question: multiple choice, a type-in number, a dropdown and a click-and-drag ordering. `"timeLimitMinutes": 20` suggests a 20-minute limit in Test mode, and `"allowPause": false` (the default) means the test clock keeps running once started; set it to `true` to let students pause. `"allowExtend": false` (the default) leaves **Allow extra time** unticked when a test starts. `"calculator": "advanced"` (the default) gives students the scientific calculator; use `"basic"` for a four-function one or `"none"` for no calculator. `"minutes": 2` on the last question is its **pace** target. All of these are explained in section 14.
 
 3. In Meadow: **Open bank › Open bank file**, then pick the file.
 4. Edit the file, save it, and press **F5** in Meadow to reload. Your answers are kept.
@@ -628,11 +630,11 @@ Notes in Markdown can include images (`![](diagram.png)`, relative to the note) 
 
 **To have an AI write a bank:** give it **QUESTION_FORMAT.md** and ask, for example:
 
-> Using this format, make a Meadow practice test as a single JSON file on *binary search trees*: 5 multiple choice, 2 select-all, 2 dropdown, 3 click-and-drag (one ordering, one sort-into-groups, one matching), 3 type-in (use `numeric` where possible), 2 Java coding questions using the Grader test harness (each with `Solution.java`, `Main.java`, hidden `Tests.java` and a `solution`), and 1 essay with `mode: "save"` and a `referenceAnswer`. Give each question a unique `id`, `points`, `topic` and an `explanation`. Double every backslash in LaTeX.
+> Using this format, make a Meadow practice test as a single JSON file on *binary search trees*, with `"calculator": "basic"`: 5 multiple choice, 2 select-all, 2 dropdown, 3 click-and-drag (one ordering, one sort-into-groups, one matching), 3 type-in (use `numeric` where possible), 2 Java coding questions using the Grader test harness (each with `Solution.java`, `Main.java`, hidden `Tests.java` and a `solution`), and 1 essay with `mode: "save"` and a `referenceAnswer`. Give each question a unique `id`, `points`, `topic` and an `explanation`. Double every backslash in LaTeX.
 
 Then open it, press **Save & Grade** with each solution pasted in, and make sure everything scores 100%.
 
-## 14. Pace, and pausing the test clock
+## 14. Pace, pausing, extra time and the calculator
 
 Meadow always records how long you spend on each question (only while the question is open, Meadow is in front, and you have touched the mouse or keyboard in the last 3 minutes). Give questions a target time and Meadow also tells you whether you are **ahead or behind pace**.
 
@@ -673,7 +675,38 @@ To turn pace off for a bank, add `"pace": false`.
 - `false` (or left out): in Test mode the clock keeps running like a real exam, even if the student leaves the test or closes Meadow. There is no Pause button.
 - `true`: the clock pauses whenever the student leaves the test, and the Mode card has a **Pause** button. While paused, the questions are hidden behind a *Test paused* screen until **Resume** is pressed.
 
-The setting is fixed when an attempt starts, so changing the file doesn't affect an attempt already in progress. Each student can also hide it in **Settings › Show pace**.
+The setting is fixed when an attempt starts, so changing the file doesn't affect an attempt already in progress. (Pace can be hidden by each student in **Settings › Show pace**.)
+
+While paused, the **whole window is blurred and locked**: nothing behind the pause card can be clicked, typed into or reached with shortcuts, and the calculator is hidden too. Only the card stays sharp, with **Resume test** (or press **Enter**), **Extend time** and **Go to Home**.
+
+**Extra time** (`allowExtend`, default `false`):
+
+```json
+{ "title": "Week 3 Quiz", "timeLimitMinutes": 30, "allowExtend": true, ... }
+```
+
+- When a timed attempt starts, the start card has an **Allow extra time (Extend button)** box. `allowExtend` only decides whether it starts ticked; the student can change it before clicking **Start attempt**.
+- During the test, **Extend time** (on the Mode card and the pause screen) adds +5, +10, +15, +30 minutes or any number you type (1 to 240). You can extend more than once.
+- If the box was **not** ticked, Extend time shows a lock and a warning first (*Unlock extra time?*). Unlocking is allowed, but the attempt is then marked **extra time unlocked during the test** in the attempts list, the Mode card and exports.
+- The extra minutes are added to the attempt's limit, so the countdown, the automatic grading when time runs out, and the "took N min" in the attempts list all use the new limit.
+
+**Calculator** (`calculator`, default `"advanced"`):
+
+```json
+{ "title": "Week 3 Quiz", "calculator": "basic", ... }
+```
+
+| Value | What students get |
+|---|---|
+| `"advanced"` (or leave it out) | Scientific calculator: powers, roots, logs, sin/cos/tan and their inverses (degrees or radians), factorials, `|x|`, π and e, scientific notation (`1.5E3`), `nCr`/`nPr`, results as fractions |
+| `"basic"` | Four-function calculator: + − × ÷, %, decimals, negative numbers, brackets, Ans and memory |
+| `"none"` | No calculator at all: no button, and Ctrl+J says it isn't allowed |
+
+- Put `"calculator"` on a **section** or a single **question** to change it just there, for example a no-calculator section: `{ "title": "Part A (no calculator)", "calculator": "none", "questions": [...] }`. The question's setting wins over its section's, and the section's over the bank's.
+- `"four-function"` and `"scientific"` also work, as do `true` (advanced) and `false` (none). A misspelled value shows an error on the overview and the bank's setting is used instead.
+- Like pausing, a test attempt keeps the bank's calculator setting it started with.
+
+**Using the calculator:** click the calculator button in the top bar, **Calculator** under a question, or press **Ctrl+J**. It opens in a side panel next to the question (drag its left edge to resize, double-click the edge to reset). Type with the keyboard or click the keys: `*` and `/` show as × and ÷, **Enter** calculates, **Esc** clears, **↑/↓** go through earlier calculations, and starting with an operator carries on from the last answer (`Ans`). Missing closing brackets are added for you, and mistakes get a plain-English message ("Can't divide by zero"). **Insert into answer** types the result into the answer box (or code editor) you were last in. **Copy** copies it, **a/b** shows it as a fraction (`3/4`, `π/6`), and the memory keys (MC, MR, M+, M−, MS) work like a handheld calculator. History shows each calculation as written math; click one to edit and reuse it. The entry, Ans, memory and history stay while you move between questions, hide the panel or restart Meadow (each bank keeps its own). The keypad can be hidden for a smaller panel; **☰ › Reset calculator** clears everything.
 
 **What you see:**
 
@@ -692,6 +725,8 @@ Every bank's overview page has a **Mode** switch:
 - **Reset test**: while a test attempt is running, **Reset test** (on the Mode card, and in the button row above the question list) throws that attempt away: its saved answers and its clock are deleted and you are back at *Ready to start*. When no attempt is running, **Clear test history** deletes every finished test attempt. Practice answers are never touched.
 - **Autosave** (off by default): tick **Autosave** under any question, on the Mode card, or in **Settings**. Your answer is then saved (like pressing **Save**, never graded) a few seconds after you stop changing it and when you move to another question. Autosaves replace each other, so your list of submissions doesn't fill up; **Save & Grade** still works as usual. Handy in Test mode, where your last *saved* answer is what gets graded.
 - **Time and pace**: see section 14.
+- **I don't know**: under the answer of every auto-graded question there is a small **I don't know** button, kept apart from the answer choices. Use it when you would rather give up than guess: in Practice it is graded straight away as **0 points** (and uses a graded attempt); in Test mode it is saved as your answer and scores 0 when the test is graded, unless you save a real answer afterwards. Whatever you had typed or picked stays in the answer box. The tutor can still explain the question, and exports show *I don't know*.
+- **Coding questions**: the editor follows the light/dark theme, has **A−/A+** for the code size, and a handle under each file to make it taller or shorter (double-click it to fit the code again). **Run** (Ctrl+') shows the program's output with an exit-code / time chip; **Input** opens a box for what the program reads from stdin.
 
 **AI tutor:** click the **Settings** button in the top bar (the sliders icon, or Ctrl+,), paste an OpenAI API key and click **Save key** (see *ChatGPT tutor: getting an API key* in `README.md`). Under each graded submission, click **Explain my mistake**. You get a short, bullet-point explanation of why your answer is wrong and why the right answer is right, and you can ask follow-up questions. The key is encrypted and never shown again.
 

@@ -55,6 +55,7 @@ function describe(q, sub) {
   out.push('## Prompt', clip(q.prompt, 6000));
 
   const ans = sub.answer || {};
+  if (ans.idk) out.push('## Note', "The student pressed \"I don't know\" instead of answering (scored 0). Explain how to approach the question and walk through the correct answer step by step.");
   if (q.type === 'mcq') {
     const sel = new Set(ans.selected || []);
     out.push('## Choices (✔ = correct answer, ← = student picked)');

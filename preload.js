@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld('meadow', {
   submit: (b, q, a, g, o) => call('question:submit', b, q, a, g, o),
   resetTest: (b, all) => call('test:reset', b, { all: !!all }),
   pauseTest: (b, on) => call('test:pause', b, !!on),
+  extendTest: (b, min, unlock) => call('test:extend', b, min, !!unlock),
   run: (b, q, files, stdin) => call('question:run', b, q, files, stdin),
   reveal: (b, q) => call('question:reveal', b, q),
   newVariant: (b, q) => call('question:newVariant', b, q),

@@ -64,12 +64,68 @@ function loadMonaco() {
   if (!monacoPromise) {
     monacoPromise = new Promise((resolve, reject) => {
       window.require.config({ paths: { vs: '../node_modules/monaco-editor/min/vs' } });
-      window.require(['vs/editor/editor.main'], () => resolve(window.monaco), reject);
+      window.require(['vs/editor/editor.main'], () => { defineMeadowThemes(window.monaco); window.monaco.editor.setTheme(monacoTheme()); resolve(window.monaco); }, reject);
     });
   }
   return monacoPromise;
 }
 loadMonaco();
+
+// Editor colours that match Meadow's light and dark themes (same palette as styles.css).
+const MONACO_PALETTES = {
+  light: {
+    base: 'vs', bg: '#ffffff', fg: '#0f172a', comment: '6b7a90', keyword: '7048e8', string: '2b8a3e', escape: '0b7285', number: 'c2410c', type: '0b7285', punct: '475569', annotation: '946200', regexp: 'c92a2a', fn: '3b5bdb',
+    colors: {
+      'editorLineNumber.foreground': '#a3afc2', 'editorLineNumber.activeForeground': '#334155', 'editor.lineHighlightBackground': '#f4f6fa', 'editor.lineHighlightBorder': '#00000000',
+      'editor.selectionBackground': '#d0dcff', 'editor.inactiveSelectionBackground': '#e4eafb', 'editor.selectionHighlightBackground': '#dbe4ff99', 'editor.wordHighlightBackground': '#e7ecf8', 'editor.wordHighlightStrongBackground': '#dbe4ff',
+      'editor.findMatchBackground': '#ffd43b99', 'editor.findMatchHighlightBackground': '#fff3bf', 'editorCursor.foreground': '#4263eb',
+      'editorIndentGuide.background1': '#eaeef4', 'editorIndentGuide.activeBackground1': '#c5cfdd', 'editorWhitespace.foreground': '#cbd5e1',
+      'editorBracketMatch.background': '#dbe4ff', 'editorBracketMatch.border': '#91a7ff',
+      'editorBracketHighlight.foreground1': '#7048e8', 'editorBracketHighlight.foreground2': '#0b7285', 'editorBracketHighlight.foreground3': '#c2410c',
+      'editorWidget.background': '#ffffff', 'editorWidget.border': '#e3e8ef', 'editorSuggestWidget.background': '#ffffff', 'editorSuggestWidget.border': '#e3e8ef', 'editorSuggestWidget.selectedBackground': '#edf2ff', 'editorSuggestWidget.highlightForeground': '#3b5bdb',
+      'editorHoverWidget.background': '#ffffff', 'editorHoverWidget.border': '#e3e8ef', 'input.background': '#ffffff', 'input.border': '#cfd7e3', 'focusBorder': '#4263eb',
+      'scrollbarSlider.background': '#64748b2e', 'scrollbarSlider.hoverBackground': '#64748b55', 'scrollbarSlider.activeBackground': '#64748b77',
+      'editorError.foreground': '#e03131', 'editorWarning.foreground': '#f59f00', 'editorOverviewRuler.border': '#00000000'
+    }
+  },
+  dark: {
+    base: 'vs-dark', bg: '#0f1626', fg: '#e5e9f0', comment: '7d8aa0', keyword: 'b197fc', string: '8ce99a', escape: '66d9e8', number: 'ffa94d', type: '66d9e8', punct: 'a5b1c4', annotation: 'ffd43b', regexp: 'ff8787', fn: '91a7ff',
+    colors: {
+      'editorLineNumber.foreground': '#4b5a72', 'editorLineNumber.activeForeground': '#c3cad6', 'editor.lineHighlightBackground': '#151f33', 'editor.lineHighlightBorder': '#00000000',
+      'editor.selectionBackground': '#2b3d6b', 'editor.inactiveSelectionBackground': '#22304f', 'editor.selectionHighlightBackground': '#2b3d6b99', 'editor.wordHighlightBackground': '#243047', 'editor.wordHighlightStrongBackground': '#2b3d6b',
+      'editor.findMatchBackground': '#9c6f0099', 'editor.findMatchHighlightBackground': '#5c450066', 'editorCursor.foreground': '#91a7ff',
+      'editorIndentGuide.background1': '#1c2638', 'editorIndentGuide.activeBackground1': '#34425c', 'editorWhitespace.foreground': '#34425c',
+      'editorBracketMatch.background': '#2b3d6b', 'editorBracketMatch.border': '#5c7cfa',
+      'editorBracketHighlight.foreground1': '#b197fc', 'editorBracketHighlight.foreground2': '#66d9e8', 'editorBracketHighlight.foreground3': '#ffc078',
+      'editorWidget.background': '#141d2e', 'editorWidget.border': '#2f3b52', 'editorSuggestWidget.background': '#141d2e', 'editorSuggestWidget.border': '#2f3b52', 'editorSuggestWidget.selectedBackground': '#243047', 'editorSuggestWidget.highlightForeground': '#91a7ff',
+      'editorHoverWidget.background': '#141d2e', 'editorHoverWidget.border': '#2f3b52', 'input.background': '#0f1626', 'input.border': '#2f3b52', 'focusBorder': '#5c7cfa',
+      'scrollbarSlider.background': '#8b97aa2e', 'scrollbarSlider.hoverBackground': '#8b97aa55', 'scrollbarSlider.activeBackground': '#8b97aa77',
+      'editorError.foreground': '#ff6b6b', 'editorWarning.foreground': '#fcc419', 'editorOverviewRuler.border': '#00000000'
+    }
+  }
+};
+function defineMeadowThemes(m) {
+  for (const [name, p] of Object.entries(MONACO_PALETTES)) {
+    m.editor.defineTheme(`meadow-${name}`, {
+      base: p.base, inherit: true,
+      rules: [
+        { token: '', foreground: p.fg.slice(1) },
+        { token: 'comment', foreground: p.comment, fontStyle: 'italic' },
+        { token: 'comment.doc', foreground: p.comment, fontStyle: 'italic' },
+        { token: 'keyword', foreground: p.keyword }, { token: 'keyword.flow', foreground: p.keyword }, { token: 'storage', foreground: p.keyword },
+        { token: 'string', foreground: p.string }, { token: 'string.escape', foreground: p.escape }, { token: 'string.value.json', foreground: p.string },
+        { token: 'number', foreground: p.number }, { token: 'number.float', foreground: p.number }, { token: 'number.hex', foreground: p.number }, { token: 'constant', foreground: p.number },
+        { token: 'type', foreground: p.type }, { token: 'type.identifier', foreground: p.type }, { token: 'string.key.json', foreground: p.type }, { token: 'key', foreground: p.type },
+        { token: 'identifier', foreground: p.fg.slice(1) }, { token: 'predefined', foreground: p.fn },
+        { token: 'delimiter', foreground: p.punct }, { token: 'operator', foreground: p.punct }, { token: 'delimiter.bracket', foreground: p.punct },
+        { token: 'annotation', foreground: p.annotation }, { token: 'regexp', foreground: p.regexp },
+        { token: 'tag', foreground: p.keyword }, { token: 'attribute.name', foreground: p.type }, { token: 'attribute.value', foreground: p.string }
+      ],
+      colors: { 'editor.background': p.bg, 'editor.foreground': p.fg, 'editorGutter.background': p.bg, ...p.colors }
+    });
+  }
+}
+function monacoTheme() { return effectiveTheme() === 'dark' ? 'meadow-dark' : 'meadow-light'; }
 
 async function colorizeCodeBlocks(root) {
   const blocks = root.querySelectorAll('pre[data-lang]');
@@ -171,6 +227,7 @@ function setActiveNav() {
     crumb.append(' ', h('span', { class: `mode-pill ${m.mode}` }, m.mode === 'test' ? (!m.attempt ? 'Test · not started' : m.testFinished ? `Test · review${an}` : `Test${m.attempt.n > 1 ? ` · attempt ${m.attempt.n}` : ''}`) : `Practice${an}`));
   }
   startTimerIfRunning();
+  if (typeof syncCalc === 'function') syncCalc();
 }
 
 async function setBank(b) {
@@ -445,18 +502,20 @@ function buildModeCard(b) {
       h('div', null, h('b', null, `Attempt ${a.n} in progress. `), h('span', { class: 'muted' }, 'No hints, notes, correct answers or AI. Each question has a Save answer button; your last saved answer is graded when you finish.')),
       h('div', { class: 'mode-opts' },
         h('button', { class: 'btn btn-primary', onclick: doFinishTest }, icon('check'), 'Finish test & see results'),
+        a.timeLimitMin ? extendButton(m.openTest) : null,
         m.openTest?.allowPause ? h('button', { class: 'btn btn-outline', onclick: () => doPauseTest(!m.openTest.userPaused) }, icon(m.openTest.userPaused ? 'play' : 'clock'), m.openTest.userPaused ? 'Resume' : 'Pause') : null,
         h('button', { class: 'btn btn-danger-outline', onclick: () => doResetTest(false), title: 'Throw this attempt away and start again' }, icon('reload'), 'Reset test'),
         autoSaveToggle(),
         h('span', { class: 'muted small' }, `Started ${timeAgo(a.startedAt)}`),
         m.openTest ? h('span', { class: 'time-left' }, clockText(m.openTest.clock)) : null,
         a.timeLimitMin ? null : h('span', { class: 'muted small' }, 'No time limit'),
+        m.openTest?.extraMin ? h('span', { class: 'muted small' + (m.openTest.extendUnlocked ? ' warn-text' : '') }, `+${m.openTest.extraMin} min extra time${m.openTest.extendUnlocked ? ' (unlocked during the test)' : ''}`) : null,
         h('span', { class: 'muted small' }, m.openTest?.allowPause ? 'The clock pauses when you leave the test or press Pause.' : 'The clock keeps running even if you leave the test or close Meadow.')));
   } else {
     const a = m.attempt;
     const latest = (b.attempts?.list || []).slice(-1)[0];
     body = h('div', { class: 'mode-body' },
-      h('div', null, h('b', null, `Attempt ${a.n} finished${a.finishedBy === 'time' ? " (time ran out)" : ''}. `), h('span', { class: 'muted' }, `Graded ${a.finishedAt ? timeAgo(a.finishedAt) : ''}${a.timeLimitMin ? ` · ${a.timeLimitMin}-minute limit` : ''}. Review your answers: correct answers are shown, and the AI tutor can explain mistakes.`)),
+      h('div', null, h('b', null, `Attempt ${a.n} finished${a.finishedBy === 'time' ? " (time ran out)" : ''}. `), h('span', { class: 'muted' }, `Graded ${a.finishedAt ? timeAgo(a.finishedAt) : ''}${a.timeLimitMin ? ` · ${a.timeLimitMin}-minute limit` : ''}${a.extraMin ? ` + ${a.extraMin} min extra${a.extendUnlocked ? ' (unlocked during the test)' : ''}` : ''}. Review your answers: correct answers are shown, and the AI tutor can explain mistakes.`)),
       h('div', { class: 'mode-opts' },
         ai.hasKey ? h('span', { class: 'ai-chip ok' }, icon('sparkle'), `ChatGPT connected · ${ai.model}`) : h('button', { class: 'ai-chip', onclick: showSettings }, icon('sparkle'), 'Add a ChatGPT key for explanations')),
       latest && latest.finished ? buildStartTest(b, latest.n + 1) : null);
@@ -472,7 +531,9 @@ function buildStartTest(b, n) {
   const def = m.defaultTimeLimit ?? b.timeLimitMinutes ?? null;
   const input = h('input', { type: 'number', class: 'text-input time-input', min: 1, max: 1440, step: 1, placeholder: 'none', value: def ?? '' });
   const none = h('input', { type: 'checkbox', checked: lastWasNone || def === null });
-  const sync = () => { input.disabled = none.checked; };
+  const extend = h('input', { type: 'checkbox', checked: !!b.allowExtend });
+  const extendLabel = h('label', { class: 'check', title: 'Shows an Extend button during the test so you can add time. You can still unlock it later, but the attempt is then marked as extended.' }, extend, ' Allow extra time (Extend button)');
+  const sync = () => { input.disabled = none.checked; extend.disabled = none.checked; extendLabel.classList.toggle('muted', none.checked); };
   none.addEventListener('change', sync); sync();
   const chips = [15, 30, 50, 60, 75, 90, 120].map(v => h('button', { class: 'chip', onclick: () => { none.checked = false; sync(); input.value = v; } }, `${v}`));
   const start = h('button', { class: 'btn btn-primary' }, icon('play'), `Start attempt ${n}`);
@@ -484,11 +545,11 @@ function buildStartTest(b, n) {
       message: lim ? (b.allowPause
         ? `You have ${lim} minute${lim === 1 ? '' : 's'}. The clock runs while you are in the test and pauses when you leave it, close Meadow or press Pause.`
         : `You have ${lim} minute${lim === 1 ? '' : 's'}. The clock keeps running until you finish, even if you leave the test or close Meadow.`) : 'There is no time limit. Meadow still records how long you take.',
-      detail: lim ? 'When the time runs out, your saved answers are graded automatically. No hints, notes, answers or AI during the test.' : 'No hints, notes, answers or AI during the test.'
+      detail: lim ? `When the time runs out, your saved answers are graded automatically. ${extend.checked ? 'You can add time with Extend.' : 'Extra time is off: unlocking it later is recorded on this attempt.'} No hints, notes, answers or AI during the test.` : 'No hints, notes, answers or AI during the test.'
     });
     if (!go) return;
     start.disabled = true;
-    const r = await safely(() => meadow.newAttempt(b.id, { timeLimitMin: lim }));
+    const r = await safely(() => meadow.newAttempt(b.id, { timeLimitMin: lim, allowExtend: !!lim && extend.checked }));
     if (!r) { start.disabled = false; return; }
     state.bank = r;
     toast(lim ? `Attempt ${n} started: ${lim} minutes. Good luck!` : `Attempt ${n} started. Good luck!`);
@@ -500,6 +561,7 @@ function buildStartTest(b, n) {
       h('b', null, 'Time limit'), input, h('span', { class: 'muted' }, 'minutes'),
       h('label', { class: 'check' }, none, ' No time limit')),
     h('div', { class: 'start-row chips' }, h('span', { class: 'muted small' }, 'Quick pick:'), chips),
+    h('div', { class: 'start-row' }, extendLabel),
     h('div', { class: 'start-row' }, start));
 }
 
@@ -527,6 +589,7 @@ function buildAttemptsCard(b) {
       h('td', null, h('b', null, `#${a.n}`), cur ? h('span', { class: 'badge badge-info', style: { marginLeft: '8px' } }, 'viewing') : null),
       h('td', { class: 'muted small' }, a.startedAt ? timeAgo(a.startedAt) : '—'),
       isTest ? h('td', { class: 'muted small' }, a.timeLimitMin ? `${a.timeLimitMin} min limit` : 'no limit',
+        a.extraMin ? h('span', { class: a.extendUnlocked ? 'warn-text' : null, title: a.extendUnlocked ? 'Extra time was unlocked during the test (it was off at the start)' : 'Extra time added with Extend' }, ` + ${a.extraMin} extra${a.extendUnlocked ? ' (unlocked)' : ''}`) : '',
         dur !== null ? ` · took ${dur} min` : '', a.finishedBy === 'time' ? ' · time ran out' : '') : h('td', { class: 'muted small' }, `${a.answered} answered`),
       h('td', null, score),
       h('td', { class: 'right' }, cur ? null : h('button', { class: 'btn btn-outline btn-sm', disabled: !!(open && open.n !== a.n), title: open ? 'Finish the attempt in progress first' : '', onclick: async () => {
@@ -698,6 +761,7 @@ async function showOverview() {
         h('h1', null, b.title),
         b.description ? md(b.description, null) : null,
         h('div', { class: 'muted small' }, `${b.questions.length} questions · ${answered} attempted`, b.shuffled ? ' · shuffled for this attempt' : '',
+          ` · ${b.calculator === 'none' ? 'no calculator' : b.calculator === 'basic' ? 'four-function calculator' : 'scientific calculator'}`,
           (() => { const t = b.summary.reduce((s, x) => s + (x.timeMs || 0), 0); return t >= 60000 ? ` · ${fmtSpent(t)} spent` : ''; })(),
           paceOn() ? [' ', pacePill(overallPace(), true)] : null)
       ),
@@ -858,68 +922,125 @@ function buildText(q, draft) {
   }));
 }
 
+const LANG_NAMES = { java: 'Java', python: 'Python', javascript: 'JavaScript', c: 'C', cpp: 'C++', json: 'JSON', markdown: 'Markdown', plaintext: 'Text', html: 'HTML', css: 'CSS', sql: 'SQL', xml: 'XML' };
+const editorFontSize = () => Math.min(24, Math.max(10, state.settings.editorFontSize || 14));
+function editorTextOptions() {
+  const size = editorFontSize();
+  return { fontSize: size, lineHeight: Math.round(size * 1.6) };
+}
+function setEditorFont(delta) {
+  state.settings.editorFontSize = Math.min(24, Math.max(10, editorFontSize() + delta));
+  for (const e of state.editors) { e.editor.updateOptions(editorTextOptions()); e.fit(); }
+  toast(`Code size ${state.settings.editorFontSize}px`);
+  meadow.setSettings({ editorFontSize: state.settings.editorFontSize }).catch(() => {});
+}
+
 function buildCode(q, draft) {
-  const wrap = h('div', { class: 'answer-area' });
+  const wrap = h('div', { class: 'answer-area code-area' });
   const draftFiles = Object.fromEntries((draft?.files || []).map(f => [f.name, f.content]));
   const pending = [];
   for (const f of q.code.files) {
     const host = h('div', { class: 'editor-host' });
     const value = draftFiles[f.name] ?? f.content;
-    const resetBtn = h('button', { class: 'btn btn-link btn-sm', title: 'Replace this file with the original starter code' }, 'Reset file');
-    const card = h('div', { class: 'editor-card' },
-      h('div', { class: 'editor-title' }, h('span', null, f.name), f.readOnly ? h('span', { class: 'ro' }, '(read only)') : null,
-        h('span', { class: 'grow' }), f.readOnly ? null : resetBtn),
-      host);
+    const resetBtn = f.readOnly ? null : h('button', { class: 'btn btn-link btn-sm', title: 'Replace this file with the original starter code' }, 'Reset');
+    const grip = h('div', { class: 'editor-resize', title: 'Drag to resize the editor. Double-click to fit the code again.' });
+    const lang = langOf(f.name);
+    const card = h('div', { class: 'editor-card' + (f.readOnly ? ' ro-card' : '') },
+      h('div', { class: 'editor-title' },
+        h('span', { class: 'ed-file' }, icon('code'), f.name),
+        h('span', { class: 'ed-lang' }, LANG_NAMES[lang] || lang),
+        f.readOnly ? h('span', { class: 'ro', title: 'You can read this file but not change it' }, 'read only') : null,
+        h('span', { class: 'grow' }),
+        h('span', { class: 'ed-tools' },
+          h('button', { class: 'icon-btn ghost', title: 'Smaller code text', onclick: () => setEditorFont(-1) }, 'A−'),
+          h('button', { class: 'icon-btn ghost', title: 'Larger code text', onclick: () => setEditorFont(1) }, 'A+'),
+          resetBtn)),
+      host, grip);
     if (f.note) wrap.append(h('div', { class: 'file-note' }, md(f.note, q.baseUrl)));
     wrap.append(card);
-    pending.push({ f, host, value, resetBtn });
+    pending.push({ f, host, value, resetBtn, grip });
   }
   if (q.code.canRun) wrap.append(buildRunPanel(q));
   loadMonaco().then(m => {
     if (state.qv?.question.id !== q.id) return;
-    for (const { f, host, value, resetBtn } of pending) {
+    const mono = getComputedStyle(document.documentElement).getPropertyValue('--mono').trim() || 'Consolas, monospace';
+    for (const { f, host, value, resetBtn, grip } of pending) {
       const editor = m.editor.create(host, {
-        value, language: langOf(f.name), readOnly: f.readOnly,
-        minimap: { enabled: false }, scrollBeyondLastLine: false, automaticLayout: true,
-        fontSize: state.settings.editorFontSize || 14, tabSize: 4, insertSpaces: true,
-        renderLineHighlight: 'line', fixedOverflowWidgets: true, wordWrap: 'off',
-        scrollbar: { alwaysConsumeMouseWheel: false }, padding: { top: 6, bottom: 6 }
+        value, language: langOf(f.name), readOnly: f.readOnly, theme: monacoTheme(),
+        ...editorTextOptions(), fontFamily: mono, fontLigatures: false,
+        tabSize: 4, insertSpaces: true, detectIndentation: false,
+        minimap: { enabled: false }, scrollBeyondLastLine: false, automaticLayout: true, fixedOverflowWidgets: true, wordWrap: 'off',
+        renderLineHighlight: 'all', renderLineHighlightOnlyWhenFocus: true, renderWhitespace: 'selection', roundedSelection: true,
+        lineNumbersMinChars: 3, lineDecorationsWidth: 12, glyphMargin: false, folding: true, showFoldingControls: 'mouseover',
+        cursorBlinking: 'smooth', cursorWidth: 2, cursorSmoothCaretAnimation: 'on', smoothScrolling: true,
+        bracketPairColorization: { enabled: true }, guides: { indentation: true, highlightActiveIndentation: true, bracketPairs: false }, matchBrackets: 'always',
+        overviewRulerLanes: 0, overviewRulerBorder: false, hideCursorInOverviewRuler: true, stickyScroll: { enabled: false },
+        scrollbar: { alwaysConsumeMouseWheel: false, verticalScrollbarSize: 10, horizontalScrollbarSize: 10, useShadows: false },
+        padding: { top: 10, bottom: 10 }
       });
+      const entry = { name: f.name, editor, starter: f.content, userHeight: null, fit: null };
+      // Grows with the code (160–640 px) until you drag the handle; double-click the handle to fit again.
       const fit = () => {
-        const hgt = Math.min(Math.max(editor.getContentHeight(), 140), 720);
+        const hgt = entry.userHeight ?? Math.min(Math.max(editor.getContentHeight() + 2, 160), 640);
         host.style.height = `${hgt}px`;
         editor.layout();
       };
+      entry.fit = fit;
       editor.onDidContentSizeChange(fit);
       fit();
+      grip.addEventListener('mousedown', e => {
+        e.preventDefault();
+        grip.classList.add('dragging');
+        const y0 = e.clientY, h0 = host.getBoundingClientRect().height;
+        const move = ev => { entry.userHeight = Math.round(Math.min(Math.max(h0 + ev.clientY - y0, 100), 1600)); fit(); };
+        const up = () => { grip.classList.remove('dragging'); window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); };
+        window.addEventListener('mousemove', move);
+        window.addEventListener('mouseup', up);
+      });
+      grip.addEventListener('dblclick', () => { entry.userHeight = null; fit(); });
       editor.onDidChangeModelContent(saveDraftSoon);
       editor.addCommand(m.KeyMod.CtrlCmd | m.KeyCode.Enter, () => doSubmit(q.mode === 'grade'));
       editor.addCommand(m.KeyMod.CtrlCmd | m.KeyCode.KeyS, () => doSubmit(false));
       editor.addCommand(m.KeyMod.CtrlCmd | m.KeyCode.Quote, () => doRun());
-      resetBtn.addEventListener('click', async () => {
-        if (await askConfirm({ title: `Reset ${f.name}?`, message: 'The file goes back to the original starter code. Your changes to this file will be lost.', ok: 'Reset file', danger: true })) editor.setValue(f.content);
-      });
-      state.editors.push({ name: f.name, editor, starter: f.content });
+      if (resetBtn) {
+        resetBtn.addEventListener('click', async () => {
+          if (await askConfirm({ title: `Reset ${f.name}?`, message: 'The file goes back to the original starter code. Your changes to this file will be lost.', ok: 'Reset file', danger: true })) editor.setValue(f.content);
+        });
+      }
+      state.editors.push(entry);
     }
   }).catch(e => toast('Could not load the code editor: ' + e.message, true));
   return wrap;
 }
 
 function buildRunPanel(q) {
-  const out = h('pre', { class: 'console', id: 'console' }, h('span', { class: 'info' }, `Press Run to compile and run ${q.code.main}${q.code.language === 'java' ? '.main()' : ''}. Output is not graded.`));
-  const stdin = h('textarea', { class: 'stdin-box', id: 'stdin', placeholder: 'Program input (stdin)…', hidden: true });
-  const stdinToggle = h('button', { class: 'btn btn-outline btn-sm', onclick: () => { stdin.hidden = !stdin.hidden; if (!stdin.hidden) stdin.focus(); } }, 'stdin');
+  const out = h('pre', { class: 'console', id: 'console', tabindex: '0', 'aria-label': 'Program output', 'aria-live': 'polite' },
+    h('span', { class: 'info' }, `Press Run to compile and run ${q.code.main}${q.code.language === 'java' ? '.main()' : ''}. Output is not graded.`));
+  const dot = h('span', { class: 'dot', hidden: true });
+  const stdin = h('textarea', { class: 'stdin-box', id: 'stdin', placeholder: 'Input for your program (stdin). Type each value on its own line…', hidden: true, spellcheck: false });
+  const inTab = h('button', { type: 'button', class: 'run-tab', title: 'Text your program reads from standard input' }, icon('keyboard'), 'Input', dot);
+  inTab.addEventListener('click', () => { stdin.hidden = !stdin.hidden; inTab.classList.toggle('on', !stdin.hidden); if (!stdin.hidden) stdin.focus(); });
+  stdin.addEventListener('input', () => { dot.hidden = !stdin.value; });
   return h('div', { class: 'run-panel' },
     h('div', { class: 'run-bar' },
-      h('button', { class: 'btn btn-success btn-sm', id: 'runBtn', onclick: doRun }, icon('play'), 'Run'),
-      h('span', { class: 'muted small' }, `Runs ${q.code.main}  ·  `, h('kbd', null, "Ctrl+'")),
+      h('button', { class: 'btn btn-success btn-sm', id: 'runBtn', onclick: doRun, title: "Run (Ctrl+')" }, icon('play'), 'Run'),
+      h('span', { class: 'muted small' }, h('kbd', null, "Ctrl+'")),
+      h('span', { class: 'run-tabs' }, h('span', { class: 'run-tab on', style: { cursor: 'default' } }, icon('terminal'), 'Output'), inTab),
       h('span', { class: 'grow' }),
-      stdinToggle,
-      h('button', { class: 'btn btn-outline btn-sm', onclick: () => { out.innerHTML = ''; } }, 'Clear')
+      h('span', { class: 'run-status', id: 'runStatus', hidden: true }),
+      h('button', { class: 'btn btn-outline btn-sm', title: 'Clear the output', onclick: () => { out.innerHTML = ''; $('#runStatus').hidden = true; } }, 'Clear')
     ),
     stdin,
     out
   );
+}
+
+function setRunStatus(text, tone) {
+  const st = $('#runStatus');
+  if (!st) return;
+  st.hidden = !text;
+  st.textContent = text || '';
+  st.className = 'run-status' + (tone ? ' ' + tone : '');
 }
 
 async function doRun() {
@@ -929,21 +1050,23 @@ async function doRun() {
   const out = $('#console');
   if (!btn || btn.disabled) return;
   btn.disabled = true;
-  btn.innerHTML = '';
-  btn.append(h('span', { class: 'spinner' }), ' Running…');
+  btn.replaceChildren(h('span', { class: 'spinner' }), ' Running…');
+  setRunStatus('running…', 'busy');
   out.innerHTML = '';
   out.append(h('span', { class: 'info' }, 'Compiling and running…'));
   const r = await safely(() => meadow.run(state.bank.id, q.id, currentAnswer().files, $('#stdin')?.value || ''));
+  if (!btn.isConnected) return;
   btn.disabled = false;
   btn.replaceChildren(icon('play'), 'Run');
   out.innerHTML = '';
-  if (!r) return;
-  if (r.error) { out.append(h('span', { class: 'err' }, r.error)); return; }
-  if (r.compileError) { out.append(h('span', { class: 'err' }, 'Compilation failed:\n\n' + r.compileError)); return; }
+  if (!r) { setRunStatus('', null); return; }
+  if (r.error) { out.append(h('span', { class: 'err' }, r.error)); setRunStatus('error', 'bad'); return; }
+  if (r.compileError) { out.append(h('span', { class: 'err' }, h('span', { class: 'err-head' }, 'Compilation failed'), r.compileError)); setRunStatus('compile error', 'bad'); return; }
   if (r.stdout) out.append(r.stdout);
   if (r.stderr) out.append(h('span', { class: 'err' }, (r.stdout && !r.stdout.endsWith('\n') ? '\n' : '') + r.stderr));
   if (!r.stdout && !r.stderr) out.append(h('span', { class: 'info' }, '(no output)'));
-  out.append(h('span', { class: 'info' }, `\n\n${r.timedOut ? '⏱ Stopped: time limit reached' : `exit code ${r.exitCode}`} · ${r.ms} ms`));
+  if (r.timedOut) setRunStatus(`stopped: time limit · ${r.ms} ms`, 'bad');
+  else setRunStatus(`exit ${r.exitCode} · ${r.ms} ms`, r.exitCode === 0 ? 'ok' : 'bad');
 }
 
 async function showQuestion(qid) {
@@ -974,7 +1097,8 @@ async function showQuestion(qid) {
     h('div', { class: 'card-body question-body' },
       md(q.prompt, q.baseUrl),
       h('div', { id: 'hintSlot' }),
-      answer
+      answer,
+      h('div', { id: 'idkSlot' })
     ),
     footer
   );
@@ -1013,6 +1137,7 @@ function renderQuestionState() {
   footer.append(h('span', { class: 'grow' }));
   if (!st.finished) footer.append(autoSaveToggle(true), h('span', { class: 'muted small autosave-status', id: 'autosaveStatus' }));
   footer.append(h('span', { class: 'muted small' }, info));
+  renderIdk(q, st);
 
   // correct answer
   const ans = $('#answerSlot');
@@ -1038,6 +1163,7 @@ function renderQuestionState() {
           h('button', { class: 'btn btn-outline', disabled: !position.next, onclick: () => showQuestion(position.next), title: 'Alt+→' }, 'Next', icon('chevRight'))
         ),
         h('div', { class: 'side-row' }, h('span', { class: 'muted' }, 'Type'), h('span', null, q.type === 'code' ? `Coding (${q.code.language})` : q.type === 'mcq' ? (q.mcq.multiple ? 'Select all' : 'Multiple choice') : q.type === 'drag' ? ({ list: 'Put in order', parsons: 'Build the answer', match: 'Matching' }[q.drag.layout] || 'Sort into groups') : q.text.blanks.every(b => b.choices) ? 'Dropdown' : 'Type-in')),
+        h('div', { class: 'side-row' }, h('span', { class: 'muted' }, 'Calculator'), h('span', { class: calcMode() === 'none' ? 'muted' : null }, CALC_NAMES[calcMode()] || '—')),
         h('div', { class: 'side-row' }, h('span', { class: 'muted' }, 'Grading'), h('span', null, st.locked ? 'Graded at the end' : q.mode === 'grade' ? 'Save & Grade' : 'Save only')),
         h('div', { class: 'side-row' }, h('span', { class: 'muted' }, st.finished ? 'Test score' : 'Best score'),
           st.best === null ? h('span', { class: 'muted' }, st.locked ? 'hidden' : '—')
@@ -1053,6 +1179,7 @@ function renderQuestionState() {
     h('div', { class: 'card side-card' },
       h('div', { class: 'card-body side-actions' },
         q.hint ? h('button', { class: 'btn btn-outline', onclick: toggleHint }, icon('bulb'), 'Show hint') : null,
+        calcMode() && calcMode() !== 'none' ? h('button', { class: 'btn btn-outline', onclick: () => toggleCalc(true), title: 'Ctrl+J' }, icon('calc'), 'Calculator') : null,
         (st.canReveal && !st.revealed) || (hideAns && st.correctAnswer)
           ? h('button', { class: 'btn btn-outline', onclick: () => { shownAnswers.add(q.id); if (st.revealed) { renderQuestionState(); $('#answerSlot').scrollIntoView({ behavior: 'smooth' }); } else doReveal(); } }, icon('eye'), 'Show correct answer')
           : null,
@@ -1147,7 +1274,9 @@ function buildSubmission(q, s, number, open) {
       : 'Your answer has been saved. This question is not auto-graded — compare with the correct answer if one is available.'));
   }
 
-  if (q.type === 'mcq') {
+  if (s.answer?.idk) {
+    body.append(h('div', null, h('span', { class: 'idk-pill', title: 'Chose not to answer: 0 points' }, icon('help'), "I don't know")));
+  } else if (q.type === 'mcq') {
     const sel = new Set(s.answer?.selected || []);
     const fb = Object.fromEntries((s.choices || []).map(c => [c.id, c]));
     const chosen = q.mcq.choices.map((c, i) => [c, i]).filter(([c]) => sel.has(c.id));
@@ -1185,7 +1314,7 @@ function buildSubmission(q, s, number, open) {
         files.map(f => h('div', { class: 'editor-card' }, h('div', { class: 'editor-title' }, f.name), h('pre', { class: 'out', style: { margin: 0, border: 0, maxHeight: '420px' } }, f.content)))));
     }
   }
-  if (s.graded && q.type !== 'code' && !hideScore) {
+  if (s.graded && (q.type !== 'code' || s.answer?.idk) && !hideScore) {
     body.prepend(h('div', { class: 'score-line ' + (s.score >= 0.9999 ? 'good' : s.score > 0 ? 'mid' : 'bad') },
       'Score: ', h('span', { class: 'pct' }, `${fmt(s.earned)}/${s.max} (${pct(s.score)})`)));
   }
@@ -1330,6 +1459,53 @@ async function doSubmit(wantGrade) {
   } finally {
     submitting = false;
     if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = label; }
+  }
+}
+
+// "I don't know": a small, separate way to give up on a question. It is graded as 0 points
+// (in Test mode it is saved as the answer and scores 0 when the test is graded). What you typed is kept.
+function renderIdk(q, st) {
+  const slot = $('#idkSlot');
+  if (!slot) return;
+  slot.innerHTML = '';
+  if (q.mode !== 'grade' || st.finished) return;
+  const chose = !!st.submissions[0]?.answer?.idk;
+  const noAttempts = !st.locked && st.attemptsLeft === 0;
+  slot.append(h('div', { class: 'idk-row' },
+    chose ? h('span', { class: 'idk-note' }, st.locked ? 'Saved as “I don’t know” (0 points). Save an answer to replace it.' : 'You answered “I don’t know”.') : null,
+    h('button', {
+      type: 'button', class: 'idk-btn', id: 'idkBtn', disabled: noAttempts || (chose && st.locked), onclick: doIdk,
+      title: st.locked ? 'Skip this question on purpose: it scores 0 points when the test is graded' : 'Give up on this question: it is graded as 0 points'
+    }, icon('help'), "I don't know")));
+}
+
+async function doIdk() {
+  if (submitting || state.view !== 'question') return;
+  const q = state.qv.question;
+  const st = state.qv.state;
+  const ok = await askConfirm({
+    title: 'Answer “I don’t know”?',
+    message: st.locked
+      ? 'This saves “I don’t know” as your answer to this question. It scores 0 points when the test is graded. You can still replace it by saving an answer before the test ends.'
+      : `This is graded right away as 0 points${q.maxAttempts ? ' and uses one of your graded attempts' : ''}. What you have typed stays in the answer box.`,
+    ok: "I don't know", iconName: 'help'
+  });
+  if (!ok || state.qid !== q.id) return;
+  submitting = true;
+  try {
+    await flushQTime();
+    const qv = await safely(() => meadow.submit(state.bank.id, q.id, { idk: true }, !st.locked));
+    if (qv && state.qid === q.id) {
+      state.qv = qv;
+      renderQuestionState();
+      toast(qv.state.locked ? 'Saved “I don’t know” (0 points)' : 'Marked “I don’t know”: 0 points');
+      $('#subsSlot')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const latest = qv.state.submissions[0];
+      const m = modeOf();
+      if (latest?.graded && m.mode === 'practice' && m.autoExplain && qv.ai?.hasKey && !latest.ai) setTimeout(() => explainSub(latest.id), 50);
+    }
+  } finally {
+    submitting = false;
   }
 }
 
@@ -1615,7 +1791,7 @@ function showShortcuts() {
   modal('Keyboard shortcuts', h('table', { class: 'shortcuts' },
     r('Ctrl+Enter', 'Save & Grade'), r('Ctrl+S', 'Save only'), r("Ctrl+'", 'Run main program'),
     r('Alt+← / Alt+→', 'Previous / next question'), r('Ctrl+B', 'Toggle notes side panel'), r('Ctrl+Shift+N', 'Notes page'),
-    r('Ctrl+Home', 'Assessment overview'), r('Ctrl+O', 'Open bank folder'), r('F5', 'Reload bank from disk'), r('F1', 'How to make questions'), r('Shift+F1', 'Question format reference'), r('Ctrl+Shift+L', 'Light / dark mode'), r('Ctrl+E', 'Export results (with AI explanations)'), r('Ctrl+M', 'Symbols panel (Greek, calculus, vectors…)'), r('Ctrl+,', 'Settings: ChatGPT key, model, theme'),
+    r('Ctrl+Home', 'Assessment overview'), r('Ctrl+O', 'Open bank folder'), r('F5', 'Reload bank from disk'), r('F1', 'How to make questions'), r('Shift+F1', 'Question format reference'), r('Ctrl+Shift+L', 'Light / dark mode'), r('Ctrl+E', 'Export results (with AI explanations)'), r('Ctrl+M', 'Symbols panel (Greek, calculus, vectors…)'), r('Ctrl+J', 'Calculator (when the test allows one)'), r('Ctrl+,', 'Settings: ChatGPT key, model, theme'),
     r('Ctrl+Shift+O', 'Open bank file (.json)'), r('Ctrl+= / Ctrl+- / Ctrl+0', 'Zoom in / out / actual size'), r('F11', 'Full screen'), r('Esc', 'Close a pop-up or menu')));
 }
 
@@ -1631,7 +1807,7 @@ function applyTheme() {
   $('#themeBtn').replaceChildren(icon(t === 'dark' ? 'sun' : 'moon'));
   $('#themeBtn').title = t === 'dark' ? 'Switch to light mode (Ctrl+Shift+L)' : 'Switch to dark mode (Ctrl+Shift+L)';
   loadMonaco().then(m => {
-    m.editor.setTheme(t === 'dark' ? 'vs-dark' : 'vs');
+    m.editor.setTheme(monacoTheme());
     // re-colorize static code blocks for the new theme
     document.querySelectorAll('pre[data-lang]').forEach(pre => { pre.textContent = pre.textContent; });
     colorizeCodeBlocks(document.body);
@@ -1862,20 +2038,101 @@ async function doPauseTest(on) {
   if (state.view === 'overview') showOverview();
 }
 
-// While paused with the Pause button the questions are covered, so the pause can't be used to keep working.
+// While paused with the Pause button the whole window is blurred and locked (nothing behind it can be clicked,
+// focused or typed into), so a pause can't be used to keep working. Only the pause card stays sharp.
 function renderPauseCover() {
   const ot = modeOf().openTest;
   const show = !!(ot && ot.userPaused && modeOf().mode === 'test' && (state.view === 'question' || state.view === 'overview'));
   let cover = document.getElementById('pauseCover');
-  if (!show) { cover?.remove(); return; }
-  if (cover) return;
-  cover = h('div', { id: 'pauseCover', class: 'pause-cover' },
+  const behind = [document.querySelector('.layout'), document.querySelector('.topbar')];
+  if (!show) {
+    if (cover) { cover.remove(); behind.forEach(el => { el.inert = false; }); }
+    return;
+  }
+  const timeText = ot.clock.limitMs == null ? `${fmtDur(clockElapsed(ot.clock))} used` : `${fmtDur(Math.max(0, clockLeft(ot.clock)))} left${ot.extraMin ? ` (includes +${ot.extraMin} min extra)` : ''}`;
+  if (cover) { const t = cover.querySelector('#pauseTime'); if (t) t.textContent = timeText; return; }
+  const resume = h('button', { class: 'btn btn-primary', id: 'pauseResume', onclick: () => doPauseTest(false) }, icon('play'), 'Resume test');
+  cover = h('div', { id: 'pauseCover', class: 'pause-cover', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'pauseTitle' },
+    h('div', { class: 'pause-drag' }),
     h('div', { class: 'pause-card' },
       icon('clock'),
-      h('h2', null, 'Test paused'),
-      h('p', { class: 'muted' }, `Attempt ${ot.n}: the clock is stopped and the questions are hidden until you resume.`),
+      h('h2', { id: 'pauseTitle' }, 'Test paused'),
+      h('div', { class: 'pause-time', id: 'pauseTime' }, timeText),
+      h('p', { class: 'muted' }, `Attempt ${ot.n}: the clock is stopped and the test is hidden until you resume.`),
       h('div', { class: 'pause-actions' },
-        h('button', { class: 'btn btn-primary', onclick: () => doPauseTest(false) }, icon('play'), 'Resume test'),
-        h('button', { class: 'btn btn-outline', onclick: () => showHome() }, 'Go to Home'))));
+        resume,
+        ot.timeLimitMin ? extendButton(ot) : null,
+        h('button', { class: 'btn btn-outline', onclick: () => showHome() }, icon('home'), 'Go to Home')),
+      h('div', { class: 'muted small pause-hint' }, 'Press ', h('kbd', null, 'Enter'), ' to resume')));
   document.body.append(cover);
+  if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
+  behind.forEach(el => { el.inert = true; });
+  resume.focus();
+}
+// No shortcuts reach the test while it is paused (Enter resumes).
+document.addEventListener('keydown', e => {
+  const cover = document.getElementById('pauseCover');
+  if (!cover) return;
+  if (e.target.closest && e.target.closest('.modal-back, .menu')) return;
+  const inCover = cover.contains(e.target);
+  if (inCover && e.target.tagName === 'BUTTON' && e.target.id !== 'pauseResume') return; // Extend / Home work as usual
+  if (inCover && e.key === 'Tab') return; // move between the pause buttons
+  if (['F11', 'F12'].includes(e.key) || (e.ctrlKey && e.shiftKey && 'ir'.includes(e.key.toLowerCase()))) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  if (!e.repeat && (e.key === 'Enter' || (e.key === ' ' && e.target.id === 'pauseResume'))) doPauseTest(false);
+}, true);
+
+// ---------------------------------------------------------------- extra time
+function extendButton(ot) {
+  const on = !!(ot && (ot.allowExtend || ot.extendUnlocked));
+  return h('button', {
+    class: 'btn btn-outline', onclick: doExtendTest,
+    title: on ? 'Add extra minutes to this attempt' : 'Extra time was off when this attempt started. You can unlock it, but the attempt is marked as extended.'
+  }, icon(on ? 'plus' : 'lock'), 'Extend time');
+}
+
+async function doExtendTest() {
+  const ot = modeOf().openTest;
+  if (!ot || !ot.timeLimitMin) return;
+  let unlock = false;
+  if (!ot.allowExtend && !ot.extendUnlocked) {
+    const go = await askConfirm({
+      title: 'Unlock extra time?', iconName: 'alert', danger: true, ok: 'Unlock extra time',
+      message: `You didn't allow extra time when you started attempt ${ot.n}.`,
+      detail: 'You can still add time, but this attempt will be marked "extra time unlocked during the test" in the attempts list and in exports, so its score no longer reflects the original time limit.'
+    });
+    if (!go) return;
+    unlock = true;
+  }
+  const min = await pickExtraMinutes(ot);
+  if (!min) return;
+  const mi = await safely(() => meadow.extendTest(state.bank.id, min, unlock));
+  if (!mi) return;
+  state.bank.modeInfo = mi;
+  startTimerIfRunning();
+  toast(`Added ${min} minute${min === 1 ? '' : 's'}. ${fmtDur(Math.max(0, clockLeft(mi.openTest.clock)))} left.`);
+  if (state.view === 'overview') showOverview();
+  document.getElementById('pauseCover')?.remove();
+  renderPauseCover();
+}
+
+function pickExtraMinutes(ot) {
+  return new Promise(resolve => {
+    let done = false;
+    let back = null;
+    const finish = v => { if (done) return; done = true; obs.disconnect(); back?.remove(); resolve(v); };
+    const input = h('input', { type: 'number', class: 'text-input time-input', min: 1, max: 240, step: 1, value: 10 });
+    const add = () => { const v = Number(input.value); if (!(v > 0 && v <= 240)) { toast('Choose between 1 and 240 minutes.', true); return; } finish(v); };
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); add(); } });
+    const content = h('div', { class: 'extend-pick' },
+      h('p', { class: 'muted' }, `Time limit ${ot.timeLimitMin} min${ot.extraMin ? ` + ${ot.extraMin} min already added` : ''}. How much time do you want to add?`),
+      h('div', { class: 'start-row chips' }, [5, 10, 15, 30].map(v => h('button', { class: 'chip', onclick: () => finish(v) }, `+${v} min`))),
+      h('div', { class: 'start-row' }, input, h('span', { class: 'muted' }, 'minutes'), h('button', { class: 'btn btn-primary', onclick: add }, icon('plus'), 'Add time')));
+    const obs = new MutationObserver(() => { if (back && !back.isConnected) finish(null); });
+    back = modal('Extend time', content);
+    obs.observe(document.body, { childList: true });
+    input.focus();
+    input.select();
+  });
 }
