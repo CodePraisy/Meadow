@@ -531,7 +531,7 @@ pre.out.err { background: var(--danger-soft); border-color: var(--danger-border)
 .kv > b { font-size: 13px; color: var(--text-2); padding-top: 8px; }
 
 .side-card .card-body { padding: 14px 16px; }
-.side-row { display: flex; justify-content: space-between; padding: 6px 0; font-size: 14px; border-bottom: 1px solid var(--border); }
+.side-row { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; font-size: 14px; border-bottom: 1px solid var(--border); }
 .side-row:last-child { border-bottom: 0; }
 .side-actions { display: flex; flex-direction: column; gap: 7px; }
 .side-actions .btn { justify-content: center; }
@@ -993,4 +993,5 @@ td.pace-over { color: var(--warning-text); }
 .frac-chip:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .frac-ab { display: inline-grid; place-items: center; height: 18px; padding: 0 6px; border-radius: 999px; background: var(--primary); color: #fff; font-size: 11px; font-weight: 600; }
 .approx { margin-left: 8px; font-size: 14px; }
-.pace-need { margin: -2px 0 8px; text-align: right; }
+.side-row:has(+ .pace-need:not([hidden])) { border-bottom: 0; padding-bottom: 2px; }
+.pace-need { margin: 0; padding: 0 0 10px; text-align: right; }
