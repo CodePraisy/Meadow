@@ -1,7 +1,7 @@
 {
   "name": "meadow-practice",
   "productName": "Meadow",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Offline PrairieLearn-style practice app: MCQ, fill-in, and auto-graded coding questions with notes.",
   "main": "main.js",
   "scripts": {
