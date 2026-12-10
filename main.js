@@ -350,11 +350,13 @@ function loadBankAt(p) {
   return publicBank(bank);
 }
 
+// Has the question been submitted? Where Save & Grade is offered, only graded submissions count (Save only doesn't).
+function submitted(q, qp) { return q.mode === 'grade' ? qp.submissions.some(x => x.graded) : qp.submissions.length > 0; }
 function shouldReveal(q, qp) {
   if (q.reveal === 'never') return false;
   const graded = qp.submissions.filter(s => s.graded);
   if (qp.revealed) return true;
-  if (q.reveal === 'after-submit' && qp.submissions.length) return true;
+  if (q.reveal === 'after-submit' && submitted(q, qp)) return true;
   if (qp.best !== null && qp.best >= 0.9999) return true;
   if (q.maxAttempts && graded.length >= q.maxAttempts) return true;
   return false;
@@ -408,7 +410,7 @@ function questionView(bankId, qid) {
       locked,
       finished: testOver(bankId),
       revealed,
-      canReveal: !locked && q.reveal !== 'never' && view.hasAnswer && (q.reveal === 'button' || q.reveal === 'after-submit') && qp.submissions.length > 0,
+      canReveal: !locked && q.reveal !== 'never' && view.hasAnswer && (q.reveal === 'button' || q.reveal === 'after-submit') && submitted(q, qp),
       correctAnswer: revealed && view.hasAnswer ? grade.correctAnswer(q) : null
     }
   };

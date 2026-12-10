@@ -1243,7 +1243,7 @@ function renderQuestionState() {
           st.best === null ? h('span', { class: 'muted' }, st.locked ? 'hidden' : '—')
             : !scoresVisible() ? h('span', { class: 'muted' }, 'hidden')
               : h('span', null, `${fmt(st.best * q.points)}/${q.points}  `, scoreBadge(st.best))),
-        h('div', { class: 'side-row' }, h('span', { class: 'muted' }, 'Submissions'), h('span', null, String(st.submissions.length))),
+        h('div', { class: 'side-row' }, h('span', { class: 'muted' }, 'Submissions'), h('span', { title: 'Save & Grade presses. Save only is not counted.' }, String(q.mode === 'grade' && !isLocked() ? st.submissions.filter(x => x.graded).length : st.submissions.length))), // only graded ones count, unless this question is only graded at the end
         h('div', { class: 'side-row', title: 'Counted while this question is open, Meadow is in front and you are active. Saved with your progress.' },
           h('span', { class: 'muted' }, 'Time on question'), h('span', null, h('span', { id: 'qTimeVal' }, fmtSpent(qTimeShown(), true)), paceOn() && q.paceMs ? h('span', { class: 'muted', id: 'qTargetVal' }, ` / ${fmtSpent(paceTarget(q))}`) : null)),
         paceOn() && q.paceMs ? h('div', { class: 'pace-box', id: 'qPace', title: paceTip(q) }) : null,

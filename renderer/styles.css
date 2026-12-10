@@ -461,6 +461,7 @@ table.qtable .right { text-align: right; font-variant-numeric: tabular-nums; }
 .blank { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
 .blank label { font-weight: 500; }
 .blank .blabel .markdown p { margin: 0; }
+.blank .blabel { min-width: 0; max-width: 100%; flex: 0 1 auto; overflow-wrap: anywhere; } /* long statements wrap instead of pushing the box off the card */
 .blank input[type=text] { font-family: var(--mono); min-width: 240px; width: auto; flex: 0 1 360px; }
 .blank textarea { width: 100%; resize: vertical; }
 .blank.multiline { display: block; }
@@ -831,7 +832,7 @@ body.drag-active, body.drag-active * { cursor: grabbing !important; }
 }
 
 /* dropdown questions: labels in one column, menus lined up */
-.answer-area.dd-grid { display: grid; grid-template-columns: max-content minmax(200px, max-content) auto 1fr; gap: 12px 12px; align-items: center; }
+.answer-area.dd-grid { display: grid; grid-template-columns: minmax(0, max-content) minmax(160px, max-content) auto minmax(0, 1fr); gap: 12px 12px; align-items: center; }
 .dd-grid > .blank.dropdown { display: contents; }
 .dd-grid .dd-select { width: 100%; }
 
