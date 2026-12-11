@@ -8,7 +8,7 @@ This is the step-by-step guide. For every field and option, see **QUESTION_FORMA
 2. [Pick a layout: one file or a folder](#2-pick-a-layout-one-file-or-a-folder)
 3. [Your first bank in 5 minutes (single file)](#3-your-first-bank-in-5-minutes-single-file)
 4. [Writing prompts: Markdown, code and math](#4-writing-prompts-markdown-code-and-math)
-5. [Adding images](#5-adding-images)
+5. [Adding images](#5-adding-images) (and light/dark versions)
 6. [Multiple choice and select-all](#6-multiple-choice-and-select-all)
 7. [Type-in boxes](#7-type-in-boxes) (and dropdowns)
 8. [Click-and-drag questions](#8-click-and-drag-questions)
@@ -221,12 +221,21 @@ Markdown images show at full size. To set a width, use an HTML tag:
 
 > The sample bank's **Properties of a min-heap** question shows an image: see `samples/Sample Bank/questions/min-heap-checkbox/`.
 
-**Light and dark mode.** Students may use either theme, so check your images in both (the sun/moon button in the top bar switches):
+> **Tip: light and dark versions of an image.** Name the dark-mode copy `picture.dark.png` and it is used automatically in dark mode.
 
-- Images are shown as they are. Most photos and screenshots look fine in both themes.
-- An image with **dark lines or text on a transparent background** (common for PNG/SVG diagrams and graphs) is hard to see in dark mode. For those, give it the title `white-bg` and Meadow puts it on a white card: `![graph](graph.png "white-bg")`. Or save the image with its own white background.
-- Avoid white or very light lines on a transparent background: they vanish in light mode.
-- For SVGs, set a fill colour on text and lines instead of relying on the default, and keep enough contrast.
+**Light and dark mode.** Students may use either theme (the sun/moon button in the top bar switches), and an image drawn for one can be hard to see in the other, for example black lines on a transparent background in dark mode. Meadow never changes your images; instead you can give **two versions**:
+
+- `graph.png`: the light-mode version (dark lines on white or transparent).
+- `graph.dark.png`: the dark-mode version (light lines), saved **next to it** with `.dark` before the extension.
+
+Write the image once, as usual: `![Velocity graph](graph.png)`. In dark mode Meadow shows `graph.dark.png` instead, and switches back when you change the theme. If there is no `.dark` file, the same image is used in both themes, which is fine for most photos and screenshots. This works for `.png`, `.jpg`, `.gif`, `.svg` and `.webp`, everywhere images can go (prompts, choices, FRQ parts, passages, scoring guidelines, notes). In `bank.json` / `info.json` nothing extra is needed: just reference the light file name.
+
+```
+questions/ap-frq/
+  info.json          "prompt": "... ![scores list](scores.svg)"
+  scores.svg         light mode
+  scores.dark.svg    dark mode
+```
 
 ## 6. Multiple choice and select-all
 
@@ -523,7 +532,7 @@ Like an AP Classroom free-response question: one shared prompt (a scenario, a cl
 - **`sample`**: an optional sample response, shown (folded) under the guidelines.
 - `"rows"`: how tall a part's box starts (default 7). Boxes **grow as you write**, so long answers never hide inside a scroll bar.
 
-**Pictures, graphs and styling.** The main prompt, every part's prompt, the scoring points and the sample response are all Markdown, so everything from section 4 and section 5 works: **bold**, tables, code blocks, math (`$x^2$`), and images (`![graph](graph.png)` with the image next to `info.json`, SVG graphs included). Add a `passage` (section 9) for a document-based or reading FRQ.
+**Pictures, graphs and styling.** The main prompt, every part's prompt, the scoring points and the sample response are all Markdown, so everything from section 4 and section 5 works: **bold**, tables, code blocks, math (`$x^2$`), and images (`![graph](graph.png)` with the image next to `info.json`, SVG graphs included). Add a `passage` (section 9) for a document-based or reading FRQ. For graphs and diagrams, add a dark-mode copy named like `graph.dark.png` so the picture is easy to see in both themes (see *Light and dark mode* in section 5).
 
 **Scoring is done by a person, never automatically.** An FRQ only has a **Save** button. After you save, a **Score this response** card shows each part with your response beside its scoring guidelines. Tick each point the response earns (you, a teacher or a study partner); the card adds up the points, and **Save my score** records it as the question's score (e.g. 4 / 6). Change the ticks and click **Update my score** to re-score. In Test mode the guidelines stay hidden until the test is finished; then you score each FRQ the same way.
 

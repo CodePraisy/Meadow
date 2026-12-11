@@ -87,6 +87,10 @@ Images work in prompts, choices, labels, hints, explanations and notes. An inlin
 
 FRQs are never auto-graded: after saving, the student (or a teacher) ticks the scoring points earned and saves the score.
 
+### Images in light and dark mode
+
+Reference an image once (`![graph](graph.png)`). If a file named `graph.dark.png` sits next to it, dark mode shows that one instead; otherwise the same image is used in both themes. Works for png, jpg, gif, svg and webp.
+
 ## 3. Multiple choice — `mcq` / `checkbox`
 
 ```json

@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="360" height="70" font-family="sans-serif" font-size="14">
-  <text x="4" y="16" fill="#888">scores</text>
+  <text x="4" y="16" fill="#555">scores</text>
   <g fill="#e8eefc" stroke="#6b8afd">
     <rect x="4" y="26" width="64" height="34" rx="4"/><rect x="72" y="26" width="64" height="34" rx="4"/><rect x="140" y="26" width="64" height="34" rx="4"/><rect x="208" y="26" width="64" height="34" rx="4"/>
   </g>

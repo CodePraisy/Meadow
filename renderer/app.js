@@ -144,6 +144,7 @@ async function colorizeCodeBlocks(root) {
 function md(text, baseUrl) {
   const el = renderMarkdown(text, baseUrl);
   colorizeCodeBlocks(el);
+  el.querySelectorAll('img').forEach(themeImage);
   el.addEventListener('click', e => {
     const a = e.target.closest('a');
     if (!a) return;
@@ -1987,6 +1988,7 @@ function effectiveTheme() {
 function applyTheme() {
   const t = effectiveTheme();
   document.documentElement.dataset.theme = t;
+  document.querySelectorAll('img[data-light]').forEach(themeImage);
   $('#themeBtn').replaceChildren(icon(t === 'dark' ? 'sun' : 'moon'));
   $('#themeBtn').title = t === 'dark' ? 'Switch to light mode (Ctrl+Shift+L)' : 'Switch to dark mode (Ctrl+Shift+L)';
   loadMonaco().then(m => {
@@ -2467,3 +2469,22 @@ function growTextarea(t) {
 document.addEventListener('input', e => growTextarea(e.target), true);
 new MutationObserver(() => document.querySelectorAll('.answer-area textarea').forEach(t => { if (!t.dataset.grown) { t.dataset.grown = '1'; requestAnimationFrame(() => growTextarea(t)); } }))
   .observe(document.body, { childList: true, subtree: true });
+
+// Light/dark image pairs: next to graph.png, put graph.dark.png and dark mode shows that one instead.
+// If there is no .dark file the image stays as it is.
+function themeImage(img) {
+  if (!img.dataset.light) {
+    const src = img.getAttribute('src') || '';
+    if (!/\.(png|jpe?g|gif|svg|webp)(\?|#|$)/i.test(src) || /\.dark\.[a-z]+(\?|#|$)/i.test(src)) return;
+    img.dataset.light = src;
+    img.dataset.dark = src.replace(/\.([a-z]+)(\?|#|$)/i, '.dark.$1$2');
+  }
+  const want = document.documentElement.dataset.theme === 'dark' && img.dataset.noDark !== '1' ? img.dataset.dark : img.dataset.light;
+  if (img.getAttribute('src') === want) return;
+  if (want === img.dataset.dark) {
+    const probe = new Image();
+    probe.onload = () => { if (document.documentElement.dataset.theme === 'dark') img.src = want; };
+    probe.onerror = () => { img.dataset.noDark = '1'; };
+    probe.src = new URL(want, img.baseURI).href;
+  } else img.src = want;
+}

@@ -13,7 +13,7 @@
       "sample": "```java\npublic double average() {\n  if (scores.isEmpty()) return 0.0;\n  int sum = 0;\n  for (int s : scores) sum += s;\n  return (double) sum / scores.size();\n}\n```"
     },
     {
-      "prompt": "Write a method `countAbove(int cutoff)` that returns how many scores are strictly greater than `cutoff`. For the list below, `countAbove(80)` returns **2**.\n\n![scores list](scores.svg \"white-bg\")",
+      "prompt": "Write a method `countAbove(int cutoff)` that returns how many scores are strictly greater than `cutoff`. For the list below, `countAbove(80)` returns **2**.\n\n![scores list](scores.svg)",
       "rubric": [
         "Visits every score",
         "Uses a strict `>` comparison and counts correctly"
