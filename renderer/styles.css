@@ -1047,7 +1047,7 @@ td.pace-over { color: var(--warning-text); }
 .drag-area.locked { pointer-events: none; opacity: .7; }
 /* Reading passages (SAT style) */
 .question-body.has-passage { padding: 0; }
-.passage-split { --pas: 50%; display: grid; grid-template-columns: minmax(220px, var(--pas)) 7px minmax(260px, 1fr); min-height: 420px; max-height: calc(100vh - 230px); }
+.passage-split { --pas: 50%; display: grid; grid-template-columns: minmax(220px, var(--pas)) 7px minmax(260px, 1fr); min-height: 420px; height: calc(100vh - 207px); } /* top bar + card header + footer + a bottom margin: the card ends just above the window edge */
 .passage-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-right: 1px solid var(--border); background: var(--surface-2, var(--card)); }
 .passage-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px 8px 18px; border-bottom: 1px solid var(--border); flex: none; }
 .passage-title { font-weight: 600; font-size: 14px; }
