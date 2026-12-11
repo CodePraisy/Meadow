@@ -1,5 +1,9 @@
 # Instructions for an AI: write a Meadow question bank
 
+> **For the person using this file:** give this whole file to ChatGPT, Claude or another AI, then add your topic, notes, slides or an old exam, and say how many questions of each kind you want. In Meadow: **☰ menu › Download detailed instructions** (or **Copy detailed instructions**). The friendly, step-by-step guide for people is **HOW TO MAKE QUESTIONS.md**.
+
+---
+
 **You (the AI) are writing a practice test for Meadow**, an offline app that works like PrairieLearn: it shows questions, grades answers and keeps scores. Follow these rules:
 
 1. **Output one JSON file** (a *single-file bank*) unless the user asks for a folder bank. Give it in one code block, then tell the user to save it as `Something.json` and open it with **Open bank › Open bank file**.
