@@ -1,0 +1,31 @@
+{
+  "title": "Free response: designing a method",
+  "type": "frq",
+  "prompt": "A class `GradeBook` stores student scores in an `ArrayList<Integer> scores`. Answer each part. Write complete Java where asked.",
+  "parts": [
+    {
+      "prompt": "Write a method `average()` that returns the mean of `scores` as a `double`. Return `0.0` if the list is empty.",
+      "rubric": [
+        "Handles the empty list (returns 0.0)",
+        "Adds every score in a loop",
+        "Divides as a `double`, not integer division"
+      ],
+      "sample": "```java\npublic double average() {\n  if (scores.isEmpty()) return 0.0;\n  int sum = 0;\n  for (int s : scores) sum += s;\n  return (double) sum / scores.size();\n}\n```"
+    },
+    {
+      "prompt": "Write a method `countAbove(int cutoff)` that returns how many scores are strictly greater than `cutoff`. For the list below, `countAbove(80)` returns **2**.\n\n![scores list](scores.svg)",
+      "rubric": [
+        "Visits every score",
+        "Uses a strict `>` comparison and counts correctly"
+      ],
+      "sample": "```java\npublic int countAbove(int cutoff) {\n  int n = 0;\n  for (int s : scores) if (s > cutoff) n++;\n  return n;\n}\n```"
+    },
+    {
+      "prompt": "Explain in one or two sentences why `average()` should not use integer division.",
+      "rubric": [
+        "Says integer division drops the fractional part (e.g. 7 / 2 is 3)"
+      ],
+      "sample": "Dividing two ints throws away the remainder, so an average like 85.5 would come out as 85."
+    }
+  ]
+}

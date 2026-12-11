@@ -69,6 +69,7 @@ function normType(t) {
   const letters = s.replace(/[^a-z]/g, '');
   if (DRAG_TYPES.includes(letters)) return 'drag';
   if (DROPDOWN_TYPES.includes(letters)) return 'text';
+  if (['frq', 'apfrq', 'free-response-question', 'freeresponsequestion', 'parts', 'multipart'].includes(letters) || ['frq', 'ap-frq'].includes(s)) return 'text';
   if (['mcq', 'multiple-choice', 'multiplechoice', 'choice', 'checkbox', 'radio', 'select'].includes(s)) return 'mcq';
   if (['code', 'coding', 'program', 'programming'].includes(s)) return 'code';
   if (['text', 'input', 'fill', 'fill-in', 'short', 'short-answer', 'numeric', 'number', 'string', 'blank', 'blanks',
@@ -197,6 +198,27 @@ function normalizeBlank(b, i) {
     display: o.display ?? null,
     gradable: answers.length > 0 || !!o.regex || (!!numeric && Number.isFinite(numeric.value))
   };
+}
+
+function isFrq(info) {
+  const t = String(info.type || '').toLowerCase().replace(/[^a-z]/g, '');
+  return ['frq', 'apfrq', 'freeresponsequestion', 'parts', 'multipart'].includes(t) || (Array.isArray(info.parts) && info.parts.length > 0);
+}
+// parts: [{ "prompt", "points", "rubric": ["Earns 1 point for …", { "text", "points" }], "sample": "…" }]
+function normalizeFrq(info) {
+  const txt = v => Array.isArray(v) ? v.join('\n') : String(v ?? '');
+  const parts = asArray(info.parts).map((p, i) => {
+    if (typeof p === 'string') p = { prompt: p };
+    const letter = String.fromCharCode(97 + i);
+    let rubric = asArray(p.rubric ?? p.scoring ?? p.scoringGuidelines ?? p.criteria).map(r => (r && typeof r === 'object')
+      ? { text: txt(r.text ?? r.criterion ?? r.point ?? ''), points: Number(r.points ?? 1) || 1 }
+      : { text: String(r), points: 1 });
+    const pts = Number(p.points ?? (rubric.length ? rubric.reduce((a, r) => a + r.points, 0) : 1)) || 1;
+    if (!rubric.length) rubric = [{ text: 'A complete and correct response', points: pts }];
+    return { id: String(p.id ?? letter), label: p.label ?? `(${letter})`, prompt: txt(p.prompt ?? p.question ?? p.text ?? ''), points: pts, rubric,
+      sample: txt(p.sample ?? p.sampleAnswer ?? p.sampleResponse ?? p.answer ?? ''), rows: Number(p.rows ?? 7) };
+  });
+  return { parts, total: parts.reduce((a, p) => a + p.points, 0) };
 }
 
 function normalizeText(info) {
@@ -464,6 +486,12 @@ function loadQuestion(entry, root, index, section, defaults = {}) {
   if (!q.explanation && dir && exists(path.join(dir, 'explanation.md'))) q.explanation = fs.readFileSync(path.join(dir, 'explanation.md'), 'utf8');
 
   if (type === 'mcq') q.mcq = normalizeMcq(info, defaults);
+  else if (type === 'text' && isFrq(info)) {
+    // AP-style free response: one prompt, then parts (a), (b), (c), each written out and scored against its guidelines
+    q.frq = normalizeFrq(info);
+    q.text = { blanks: q.frq.parts.map((pt, i) => normalizeBlank({ id: pt.id, label: `**${pt.label}** ${pt.prompt}`, multiline: true, rows: pt.rows, placeholder: 'Write your response…' }, i)), gradable: false };
+    if (info.points === undefined) q.points = q.frq.total;
+  }
   else if (type === 'text') q.text = normalizeText(info);
   else if (type === 'drag') q.drag = normalizeDrag(info, defaults);
   else q.code = normalizeCode(info, dir);
@@ -626,7 +654,8 @@ function publicQuestion(q) {
     passage: q.passage || null, passageTitle: q.passageTitle || null, passageLineNumbers: !!q.passageLineNumbers,
     passageBaseUrl: q.passage ? pathToFileURL((q.passageBaseDir || q.baseDir) + path.sep).href : null,
     points: q.points, maxAttempts: q.maxAttempts, mode: q.mode, hint: q.hint, reveal: q.reveal, paceMs: q.paceMs || null, paceSource: q.paceSource, calculator: q.calculator || null,
-    hasAnswer: !!(q.referenceAnswer || q.explanation || (q.mcq && q.mcq.gradable) || (q.text && q.text.gradable) || (q.drag && q.drag.gradable) || (q.code && Object.keys(q.code.solution).length))
+    frq: q.frq ? { total: q.frq.total, parts: q.frq.parts.map(p => ({ id: p.id, label: p.label, points: p.points })) } : null,
+    hasAnswer: !!(q.frq ||q.referenceAnswer || q.explanation || (q.mcq && q.mcq.gradable) || (q.text && q.text.gradable) || (q.drag && q.drag.gradable) || (q.code && Object.keys(q.code.solution).length))
   };
   if (q.mcq) base.mcq = { multiple: q.mcq.multiple, partialCredit: q.mcq.partialCredit, shuffle: q.mcq.shuffle, choices: q.mcq.choices.map(c => ({ id: c.id, text: c.text })) };
   if (q.text) base.text = { blanks: q.text.blanks.map(b => ({ id: b.id, label: b.label, suffix: b.suffix, placeholder: b.placeholder, multiline: b.multiline, rows: b.rows, width: b.width, numeric: !!b.numeric, math: b.math ? { vars: b.math.vars } : null, choices: b.choices })) };

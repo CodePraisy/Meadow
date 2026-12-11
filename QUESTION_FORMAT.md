@@ -78,6 +78,15 @@ Images work in prompts, choices, labels, hints, explanations and notes. An inlin
 | `passageTitle` | Heading above the passage, e.g. `"Text 1"`. |
 | `passageLineNumbers` | `true` to number each line (every 5th shown). Write one line of the passage per line. |
 
+### Free response (`"type": "frq"`)
+
+| Field | Meaning |
+|---|---|
+| `parts` | List of parts, lettered (a), (b)… Each: `prompt` (Markdown), `rubric` / `scoringGuidelines` (strings worth 1 point, or `{ "text", "points" }`), optional `points`, `sample`, `label`, `rows`. |
+| `points` | Optional; defaults to the sum of the parts. |
+
+FRQs are never auto-graded: after saving, the student (or a teacher) ticks the scoring points earned and saves the score.
+
 ## 3. Multiple choice — `mcq` / `checkbox`
 
 ```json

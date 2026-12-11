@@ -1087,3 +1087,22 @@ mark.hl[class*=hl-] { background: var(--hl); }
 .passage-head .grow { flex: 1 1 0; min-width: 0; }
 .passage-head .hl-colors { flex-wrap: wrap; }
 .passage-head .btn { white-space: nowrap; }
+/* AP-style free response scoring */
+.frq-card { margin-top: 16px; }
+.frq-card .card-header { display: flex; align-items: center; gap: 8px; }
+.frq-tally { font-weight: 600; }
+.frq-part { padding: 12px 0; border-bottom: 1px solid var(--border); display: grid; gap: 8px; }
+.frq-part:last-of-type { border-bottom: 0; }
+.frq-resp { white-space: pre-wrap; padding: 10px 12px; border-radius: 8px; background: var(--bg); border: 1px solid var(--border); margin-top: 4px; }
+.frq-point { display: flex; align-items: flex-start; gap: 10px; padding: 6px 8px; border-radius: 8px; cursor: pointer; }
+.frq-point:hover { background: var(--bg); }
+.frq-point input { margin-top: 4px; }
+.frq-pts { font-weight: 600; min-width: 26px; color: var(--accent, #6b8afd); }
+.frq-crit > :first-child { margin-top: 0; } .frq-crit > :last-child { margin-bottom: 0; }
+.frq-sample summary { cursor: pointer; font-weight: 500; }
+.frq-actions { display: flex; align-items: center; gap: 12px; padding-top: 12px; }
+.frq-note { padding: 10px 16px 0; }
+.answer-area textarea { overflow-y: hidden; resize: vertical; }
+/* Images in questions sit on white in dark mode so dark lines and transparent PNG/SVG stay readable.
+   Opt out with ![alt](pic.png "no-bg") or by ending the file name in .dark.png / .dark.svg */
+[data-theme="dark"] .markdown img:not([title="no-bg"]):not([src*=".dark."]) { background: #fff; padding: 6px; border-radius: 8px; }

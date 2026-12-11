@@ -456,7 +456,9 @@ function questionView(bankId, qid) {
       finished: testOver(bankId),
       revealed,
       canReveal: !locked && q.reveal !== 'never' && view.hasAnswer && (q.reveal === 'button' || q.reveal === 'after-submit') && submitted(q, qp),
-      correctAnswer: revealed && view.hasAnswer ? grade.correctAnswer(q) : null
+      correctAnswer: revealed && view.hasAnswer ? grade.correctAnswer(q) : null,
+      // free response: the scoring guidelines appear once you have submitted (never during a test)
+      frqKey: q.frq && !locked && qp.submissions.length ? q.frq.parts : null
     }
   };
 }
@@ -533,6 +535,27 @@ handle('bank:newFromTemplate', async () => {
   return loadBankAt(r.filePath);
 });
 
+// Free response: score your latest submission against the scoring guidelines (marks = { partId: [true/false per point] }).
+handle('question:selfScore', async (bankId, qid, subId, marks) => {
+  const q = getQuestion(bankId, qid);
+  if (!q.frq) throw new Error('Only free-response questions are scored this way.');
+  if (testLocked(bankId)) throw new Error('Free responses are scored after the test.');
+  const k = pkey(bankId);
+  const qp = store.questionProgress(k, qid);
+  const sub = qp.submissions.find(s => s.id === subId) || qp.submissions[qp.submissions.length - 1];
+  if (!sub) throw new Error('Submit a response first.');
+  let earned = 0;
+  const clean = {};
+  for (const p of q.frq.parts) {
+    const m = Array.isArray(marks && marks[p.id]) ? marks[p.id] : [];
+    clean[p.id] = p.rubric.map((r, i) => !!m[i]);
+    earned += Math.min(p.points, p.rubric.reduce((a, r, i) => a + (clean[p.id][i] ? r.points : 0), 0));
+  }
+  Object.assign(sub, { graded: true, selfScored: true, selfScore: clean, earned, max: q.frq.total, score: q.frq.total ? earned / q.frq.total : 0 });
+  qp.best = Math.max(...qp.submissions.filter(s => s.graded).map(s => s.score || 0));
+  store.save(k, store.progress(k), true);
+  return questionView(bankId, qid);
+});
 handle('question:get', async (bankId, qid) => {
   await expireIfDue(bankId);
   const cur = linearCurrent(bankId); // one question at a time: only the current one can be opened

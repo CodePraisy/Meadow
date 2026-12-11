@@ -1278,6 +1278,7 @@ function renderQuestionState() {
   ans.innerHTML = '';
   const hideAns = modeOf().mode === 'practice' && !modeOf().showScores && !shownAnswers.has(q.id);
   if (st.correctAnswer && !hideAns) ans.append(buildCorrectAnswer(q, st.correctAnswer));
+  if (st.frqKey && st.submissions.length) ans.append(buildFrqScoring(q, st));
 
   // submissions
   const subs = $('#subsSlot');
@@ -1300,7 +1301,7 @@ function renderQuestionState() {
         ),
         position.flagged && position.flagged.length ? h('div', { class: 'side-flagged' }, icon('flag', 14), h('span', { class: 'grow' }, `${position.flagged.length} flagged`),
           h('button', { class: 'btn btn-link btn-sm', onclick: () => gotoFlagged(1), title: 'Alt+Shift+F', disabled: position.flagged.length === 1 && position.flagged[0] === q.id }, 'Next flagged', icon('chevRight'))) : null,
-        h('div', { class: 'side-row' }, h('span', { class: 'muted' }, 'Type'), h('span', null, q.type === 'code' ? `Coding (${q.code.language})` : q.type === 'mcq' ? (q.mcq.multiple ? 'Select all' : 'Multiple choice') : q.type === 'drag' ? ({ list: 'Put in order', parsons: 'Build the answer', match: 'Matching' }[q.drag.layout] || 'Sort into groups') : q.text.blanks.every(b => b.choices) ? 'Dropdown' : 'Type-in')),
+        h('div', { class: 'side-row' }, h('span', { class: 'muted' }, 'Type'), h('span', null, q.frq ? 'Free response (FRQ)' : q.type === 'code' ? `Coding (${q.code.language})` : q.type === 'mcq' ? (q.mcq.multiple ? 'Select all' : 'Multiple choice') : q.type === 'drag' ? ({ list: 'Put in order', parsons: 'Build the answer', match: 'Matching' }[q.drag.layout] || 'Sort into groups') : q.text.blanks.every(b => b.choices) ? 'Dropdown' : 'Type-in')),
         h('div', { class: 'side-row' }, h('span', { class: 'muted' }, 'Calculator'), h('span', { class: calcMode() === 'none' ? 'muted' : null }, CALC_NAMES[calcMode()] || '—')),
         h('div', { class: 'side-row' }, h('span', { class: 'muted' }, 'Grading'), h('span', null, st.locked ? (st.liveGrade ? `Save & Grade (${st.attemptsLeft} left)` : 'Graded at the end') : q.mode === 'grade' ? 'Save & Grade' : 'Save only')),
         h('div', { class: 'side-row' }, h('span', { class: 'muted' }, st.finished ? 'Test score' : 'Best score'),
@@ -2415,3 +2416,54 @@ function pickExtraMinutes(ot) {
     input.select();
   });
 }
+
+// AP-style free response: after submitting, check each scoring point you earned.
+function buildFrqScoring(q, st) {
+  const sub = st.submissions[0];
+  const prev = sub.selfScore || {};
+  const answers = (sub.answer && (sub.answer.values || sub.answer.blanks)) || sub.answer || [];
+  const total = st.frqKey.reduce((a, p) => a + p.points, 0);
+  const tally = h('span', { class: 'frq-tally' });
+  const boxes = [];
+  const recount = () => {
+    let e = 0;
+    st.frqKey.forEach(p => { e += Math.min(p.points, p.rubric.reduce((a, r, i) => a + (boxes.find(b => b.pid === p.id && b.i === i).el.checked ? r.points : 0), 0)); });
+    tally.textContent = `${e} / ${total} points`;
+  };
+  const parts = st.frqKey.map((p, pi) => h('div', { class: 'frq-part' },
+    h('div', { class: 'frq-part-head' }, h('strong', null, p.label), ` ${p.points} point${p.points === 1 ? '' : 's'}`),
+    h('div', { class: 'frq-yours' }, h('div', { class: 'muted small' }, 'Your response'),
+      h('div', { class: 'frq-resp' }, String((Array.isArray(answers) ? answers[pi] : answers[p.id]) ?? '').trim() || '(blank)')),
+    h('div', { class: 'muted small' }, 'Scoring guidelines: tick each point your response earns'),
+    ...p.rubric.map((r, i) => {
+      const el = h('input', { type: 'checkbox', onchange: recount });
+      el.checked = !!(prev[p.id] && prev[p.id][i]);
+      boxes.push({ pid: p.id, i, el });
+      return h('label', { class: 'frq-point' }, el, h('span', { class: 'frq-pts' }, `+${r.points}`), h('span', { class: 'frq-crit' }, md(r.text, q.baseUrl)));
+    }),
+    p.sample ? h('details', { class: 'frq-sample' }, h('summary', null, 'Sample response'), md(p.sample, q.baseUrl)) : null));
+  const save = h('button', { class: 'btn btn-primary', onclick: async () => {
+    const marks = {};
+    boxes.forEach(b => { (marks[b.pid] ||= [])[b.i] = b.el.checked; });
+    const qv = await safely(() => meadow.selfScore(state.bank.id, q.id, sub.id, marks));
+    if (qv) { state.qv = qv; renderQuestionState(); toast('Score saved.'); }
+  } }, icon('check'), sub.selfScored ? 'Update my score' : 'Save my score');
+  const card = h('div', { class: 'card frq-card' },
+    h('div', { class: 'card-header' }, 'Score this response', h('span', { class: 'grow' }), tally),
+    h('div', { class: 'frq-note muted small' }, 'Free responses are never graded automatically. You (or a teacher or friend) score them against the guidelines below.'),
+    h('div', { class: 'card-body' }, ...parts, h('div', { class: 'frq-actions' }, save,
+      sub.selfScored ? h('span', { class: 'muted small' }, `Scored ${sub.earned} / ${sub.max}`) : null)));
+  recount();
+  return card;
+}
+
+// Written answers grow with the text instead of scrolling inside a small box.
+function growTextarea(t) {
+  if (!t || t.tagName !== 'TEXTAREA' || !t.closest('.answer-area')) return;
+  const min = parseFloat(t.dataset.minH || (t.dataset.minH = t.offsetHeight || 0)) || 0;
+  t.style.height = 'auto';
+  t.style.height = Math.max(min, t.scrollHeight + 2) + 'px';
+}
+document.addEventListener('input', e => growTextarea(e.target), true);
+new MutationObserver(() => document.querySelectorAll('.answer-area textarea').forEach(t => { if (!t.dataset.grown) { t.dataset.grown = '1'; requestAnimationFrame(() => growTextarea(t)); } }))
+  .observe(document.body, { childList: true, subtree: true });
