@@ -26,6 +26,8 @@ contextBridge.exposeInMainWorld('meadow', {
   resetTest: (b, all) => call('test:reset', b, { all: !!all }),
   pauseTest: (b, on) => call('test:pause', b, !!on),
   advanceTest: (b, q) => call('test:advance', b, q),
+  saveAiGuide: () => call('guide:saveAi'),
+  aiGuideText: () => call('guide:aiText'),
   selfScore: (b, q, sub, marks) => call('question:selfScore', b, q, sub, marks),
   extendTest: (b, min, unlock) => call('test:extend', b, min, !!unlock),
   flagQuestion: (b, q, on) => call('question:flag', b, q, !!on),

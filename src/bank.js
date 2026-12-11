@@ -597,6 +597,11 @@ function loadBank(p) {
     description: manifest.description || '',
     timeLimitMinutes: manifest.timeLimitMinutes ? Number(manifest.timeLimitMinutes) : null,
     notesDirs,
+    // Built-in cheat sheets: "all" (default), "none", or a list of names ("Java DSA", "Multivariable")
+    cheatSheets: manifest.cheatSheets ?? manifest.cheatsheets ?? 'all',
+    // The Quick Reference card: a note name (yours or built-in), "none", or unset = coding questions pick one
+    referenceSheet: manifest.referenceSheet ?? manifest.quickReference ?? null,
+    referenceInTest: !!(manifest.referenceInTest ?? manifest.cheatSheetInTest ?? false),
     questions,
     shuffle: { sections: sectionShuffle, sectionOrder: isOn(manifest.shuffleSections) },
     // Test clock: false (default) = it keeps running like a real exam, even if you leave or close Meadow.

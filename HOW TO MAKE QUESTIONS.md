@@ -1,6 +1,16 @@
 # How to make questions for Meadow
 
-This is the step-by-step guide. For every field and option, see **QUESTION_FORMAT.md** (in the app: **☰ menu › Question format reference**, or **F1**).
+This guide is for **you**, the person making practice tests. It walks through each kind of question with an example you can copy. You don't need to be a programmer: a question bank is a plain text file you can write in Notepad or VS Code.
+
+**Three ways to make a bank**
+
+1. **Let an AI write it (fastest).** In Meadow, open **☰ menu › Download instructions for AI** (or **Copy instructions for AI**). Give that file to ChatGPT or Claude together with your notes, slides or an old exam, and say what you want ("20 questions on recursion, 2 coding questions, 45 minutes"). Save its answer as a `.json` file and open it. See section 15.
+2. **Copy the sample bank.** **Open bank › Open sample bank** has every question type. Its files (in `samples/Sample Bank/`) are good templates: copy one and change the words.
+3. **Write it by hand** using the examples in this guide, starting with section 3.
+
+Whichever way you choose, **add a cheat sheet** if your class has a formula sheet or API reference: students practise with the same sheet they'll have on the real exam. Use one of Meadow's built-in sheets, write your own, or use none (section 13).
+
+The exact list of every field is in **QUESTION_FORMAT.md** (**☰ menu › Question format reference**, Shift+F1). That file is written as instructions for an AI, so it is also what you give the AI in option 1.
 
 **Contents**
 
@@ -16,7 +26,7 @@ This is the step-by-step guide. For every field and option, see **QUESTION_FORMA
 10. [Save-only (written) questions](#10-save-only-written-questions)
 11. [Free response (AP-style FRQ)](#11-free-response-ap-style-frq)
 12. [Coding questions, step by step](#12-coding-questions-step-by-step)
-13. [Notes](#13-notes)
+13. [Notes and cheat sheets](#13-notes-and-cheat-sheets)
 14. [Testing your questions and fixing errors](#14-testing-your-questions-and-fixing-errors)
 15. [Sharing a bank, and making one with AI](#15-sharing-a-bank-and-making-one-with-ai)
 16. [Pace, pausing, extra time and the calculator](#16-pace-pausing-extra-time-and-the-calculator)
@@ -496,7 +506,7 @@ These have no answer key. The student presses **Save**, then can view your refer
 
 `"mode": "save"` works on any question type. For example, a coding question with no tests becomes "write it and save it".
 
-**Save & Grade vs. Save only.** Questions with an answer key or tests get both buttons: **Save & Grade** scores the answer, and **Save only** keeps it without using an attempt. Only **Save & Grade** counts as a submission (the *Submissions* number beside the question), and a question set to show its answer after you submit waits for a Save & Grade. Questions with `"mode": "save"` or no key get just **Save**.
+**Save & Grade vs. Save only.** Questions with an answer key or tests get both buttons: **Save & Grade** scores the answer, and **Save only** keeps it without using an attempt. On coding questions, a Save & Grade whose code **doesn't compile** shows the errors but doesn't count either, so a typo never costs one of your graded submissions. Only **Save & Grade** counts as a submission (the *Submissions* number beside the question), and a question set to show its answer after you submit waits for a Save & Grade. Questions with `"mode": "save"` or no key get just **Save**.
 
 ## 11. Free response (AP-style FRQ)
 
@@ -714,7 +724,54 @@ Writing Java inside JSON strings by hand is fiddly (every newline is `\n`, every
 - Write it as a folder bank, which needs no escaping.
 - Write a small builder script like `practice-tests/build-practice-test.js`, which keeps the Java readable and writes the JSON for you (`node build-practice-test.js`).
 
-## 13. Notes
+## 13. Notes and cheat sheets
+
+### Cheat sheets: built-in, your own, or none
+
+A cheat sheet is the reference students get on the real exam: a Java API list, a formula sheet. In Meadow it shows as a **Quick Reference card** under the question, with a tab for each topic, that students can fold away or pop out into a movable window. You have three choices:
+
+**1. Use a built-in cheat sheet.** Meadow comes with:
+
+| Built-in sheet | Covers |
+|---|---|
+| **Java DSA Quick Reference** | ArrayList, arrays, String/StringBuilder, stacks and queues (ArrayDeque), PriorityQueue, HashMap/TreeMap/sets, trees and BFS, Big-O tables |
+| **Python DSA Quick Reference** | lists, strings, deque, heapq, dict/Counter/defaultdict, BFS, Big-O |
+| **Multivariable Calculus Reference** | vectors, lines and planes, partial derivatives and gradients, optimization and Lagrange, multiple integrals, Green / Stokes / divergence |
+
+They are listed on every bank's **Notes** page under *Meadow cheat sheets*. Coding questions show the one for their language automatically. To show a sheet on **every** question (say, the calculus sheet for a calc test), add this to your bank:
+
+```json
+{ "title": "Calc 3 Midterm", "referenceSheet": "Multivariable", "questions": [ ... ] }
+```
+
+**2. Build your own.** Write a Markdown note with a `##` heading for each tab, put it in the bank's `notes/` folder (make one next to a single-file bank), and name it in `referenceSheet`:
+
+```markdown
+## Derivatives
+- d/dx sin x = cos x ...
+
+## Integrals
+- ∫ 1/x dx = ln|x| + C ...
+```
+
+```json
+{ "title": "AP Calc Practice", "referenceSheet": "AP Calc Formula Sheet" }
+```
+
+Images, tables, code and math all work in it. (Even without `referenceSheet`, coding questions pick a bank note with *reference* in its name, like `Java Quick Reference.md` in the sample bank.)
+
+**3. Use none.** For a closed-book test, hide the card and the built-in sheets:
+
+```json
+{ "title": "Closed-book Quiz", "referenceSheet": "none", "cheatSheets": "none" }
+```
+
+`"cheatSheets"` can also be a list of the built-in sheets to offer, such as `["Java DSA"]`.
+
+**During a test.** Notes are hidden during a test, like a real exam. If students are allowed a reference sheet on the real exam, add `"referenceInTest": true` and the Quick Reference card (only that sheet) stays available during the test.
+
+### Other notes
+
 
 - **Folder bank:** drop files into the `notes/` folder.
 - **Single-file bank:** make a `notes/` folder next to the `.json` file.
@@ -737,7 +794,7 @@ Notes in Markdown can include images (`![](diagram.png)`, relative to the note) 
 
 **To share:** zip the bank folder, or the `.json` file together with its `images/` and `notes/` folders. The other person unzips it and opens it in Meadow. Progress is stored on each computer separately, in `%APPDATA%\Meadow`.
 
-**To have an AI write a bank:** give it **QUESTION_FORMAT.md** and ask, for example:
+**To have an AI write a bank:** open **☰ menu › Download instructions for AI** (saves the file) or **Copy instructions for AI** (puts it on your clipboard), so you never have to find the file on GitHub. Give it to the AI, attach your notes or an old exam if you have them, and ask, for example:
 
 > Using this format, make a Meadow practice test as a single JSON file on *binary search trees*, with `"calculator": "basic"`: 5 multiple choice, 2 select-all, 2 dropdown, 3 click-and-drag (one ordering, one sort-into-groups, one matching), 3 type-in (use `numeric` where possible), 2 Java coding questions using the Grader test harness (each with `Solution.java`, `Main.java`, hidden `Tests.java` and a `solution`), and 1 essay with `mode: "save"` and a `referenceAnswer`. Give each question a unique `id`, `points`, `topic` and an `explanation`. Double every backslash in LaTeX.
 

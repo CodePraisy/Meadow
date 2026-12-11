@@ -1,13 +1,21 @@
-# Meadow question format
+# Instructions for an AI: write a Meadow question bank
 
-A **bank** is a set of questions (plus optional notes). You can write one in either of two ways:
+> **For the person using this file:** give this whole file to ChatGPT, Claude or another AI, then add your topic, notes, slides or an old exam, and say how many questions of each kind you want. In Meadow: **☰ menu › Download instructions for AI** (or **Copy instructions for AI**). The friendly, step-by-step guide for people is **HOW TO MAKE QUESTIONS.md**.
 
-| Layout | Open it with | Good for |
-|---|---|---|
-| **Single file:** `My Test.json` with every question inline | **Open bank › Open bank file** | Sharing and uploading one file; generating with AI |
-| **Folder:** `bank.json` + `questions/<id>/…` + `notes/` | **Open bank › Open bank folder** | Big coding questions with many files; notes |
+---
 
-Press **F5** after you edit any file to reload the bank. Your progress is kept as long as question `id`s stay the same.
+**You (the AI) are writing a practice test for Meadow**, an offline app that works like PrairieLearn: it shows questions, grades answers and keeps scores. Follow these rules:
+
+1. **Output one JSON file** (a *single-file bank*) unless the user asks for a folder bank. Give it in one code block, then tell the user to save it as `Something.json` and open it with **Open bank › Open bank file**.
+2. The JSON must be **valid**: double quotes, no comments, no trailing commas. **Double every backslash** in LaTeX (`"$\\frac{1}{2}$"`), because `\n`, `\t`, `\f`, `\b`, `\r`, `\u` are JSON escapes.
+3. Give every question a unique, short, kebab-case `id`, plus `title`, `points`, `topic` and an `explanation` that teaches the idea, not just the answer.
+4. Use the question type that fits the skill (sections 3–7): `mcq` / `checkbox`, `text` (numbers with `numeric`, formulas with `"math": true`), `dropdown`, `drag`, `code`, `essay`, `frq`, and add a `passage` for reading questions.
+5. Make answers **auto-gradable** wherever possible, and check every answer key twice: a wrong key is the worst mistake you can make. For coding questions, make sure the `solution` passes every test.
+6. Group questions into `sections` (e.g. *Part A: no calculator*) when the user's material has parts. Set `timeLimitMinutes` if the user mentions a time limit.
+7. If the course has a formula sheet or API reference, add a **cheat sheet** (section 1, `referenceSheet`) or suggest the built-in one that fits.
+8. Don't invent features that aren't listed here. If the user asks for something Meadow can't do, say so and use the closest option.
+
+The rest of this file is the complete format.
 
 ---
 
@@ -36,6 +44,7 @@ Press **F5** after you edit any file to reload the bank. Your progress is kept a
 - `allowExtend` (optional, default `false`): whether **Allow extra time (Extend button)** starts ticked when a timed test attempt starts. With it on, **Extend time** adds minutes during the test. With it off, Extend time can still be unlocked after a warning, and the attempt is marked *extra time unlocked during the test*. Also accepted: `allowExtraTime`.
 - `calculator` (optional, default `"advanced"`): the calculator panel (Ctrl+J). `"advanced"` / `"scientific"` = scientific (powers, roots, logs, trig and inverse trig in degrees or radians, factorials, `|x|`, π, e, E notation, fractions); `"basic"` / `"four-function"` = + − × ÷, %, decimals, negatives, brackets; `"none"` = no calculator. Put it on a **section** or a **question** to change it just there (question wins over section, section over bank). A test attempt keeps the setting it started with.
 - **Shuffle** (optional, off by default): `"shuffle": true` on a section shows its questions in random order; `"shuffleQuestions": true` on the bank does that for every section (a section can opt out with `"shuffle": false`); `"shuffleSections": true` on the bank shuffles the order of the sections. A new order is picked for each attempt and kept while you work.
+- **Cheat sheets** (optional): Meadow has built-in sheets (*Java DSA Quick Reference*, *Python DSA Quick Reference*, *Multivariable Calculus Reference*). `"cheatSheets"`: `"all"` (default), `"none"`, or a list of names such as `["Java DSA", "Multivariable"]` picks which appear on the Notes page. `"referenceSheet"`: the name of one note (a built-in sheet or the bank's own Markdown note) shown as a **Quick Reference card** on every question, with each `##` heading as a tab; `"none"` hides the card. Without it, coding questions show the bank's note with *reference* in its name, or the built-in sheet for their language. `"referenceInTest": true` keeps the card visible during a test, like a formula sheet on a real exam (otherwise all notes are hidden during tests). To write your own sheet, make a Markdown note with `##` sections.
 - **Pace** (optional): `minutesPerQuestion` (same target for every question) or `minutesPerPoint` (target = points × this), on the bank or on a section. A question's own `minutes` wins. With `timeLimitMinutes`, questions that have no target share the rest of the limit by points. `"pace": false` turns pace off.
 
 ## 2. Fields every question can use
@@ -352,6 +361,11 @@ Shown inside the app: Markdown (with math and code highlighting), PDF, images, H
 
 ---
 
-## Prompt for making a bank with an AI assistant
+## Checklist before you answer
 
-> Make a Meadow practice test as a single JSON file following this format: [paste this guide]. Topic: ___. Include ___ multiple-choice, ___ select-all, ___ dropdown, ___ click-and-drag (ordering, groups or matching), ___ type-in (use `numeric` where the answer is a number, and `"math": true` with the formula in `answer` where the answer is an expression, vector like `<1,2,3>` or equation like `z = 2x + 3y`), ___ Java coding questions using the `Grader` test harness (with `Solution.java`, `Main.java`, hidden `Tests.java` and a `solution`), and one `essay` question with `mode: "save"` and a `referenceAnswer`. Give every question a unique `id`, `points`, `topic` and an `explanation`. Set `"calculator"` on the bank to `"advanced"`, `"basic"` or `"none"` (and on any section or question that needs a different one). Double every backslash in LaTeX.
+- [ ] The JSON parses (no comments, no trailing commas, backslashes doubled).
+- [ ] Every `id` is unique; every question has `title`, `points`, `topic`, `explanation`.
+- [ ] Every answer key is right; numeric answers have a sensible `tolerance`; formula answers use `"math": true`.
+- [ ] Every coding `solution` passes its tests, and the starter code compiles.
+- [ ] FRQ parts have `rubric` points that add up to the part's points, plus a `sample`.
+- [ ] The mix of question types and the total points match what the user asked for.

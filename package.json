@@ -49,6 +49,7 @@
       "practice-tests/**/*",
       "HOW TO MAKE QUESTIONS.md",
       "QUESTION_FORMAT.md",
+      "cheatsheets/**/*",
       "README.md",
       "build/icon.ico",
       "!**/*.map",

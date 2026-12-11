@@ -354,6 +354,8 @@ function buildMoreMenu() {
     { header: 'Help' },
     { label: 'How to make questions', icon: 'book', kbd: 'F1', run: () => command('guide', 'howto') },
     { label: 'Question format reference', icon: 'file', kbd: 'Shift+F1', run: () => command('guide', 'format') },
+    { label: 'Download instructions for AI…', icon: 'download', run: async () => { const p = await safely(() => meadow.saveAiGuide()); if (p) toast('Saved. Give this file to ChatGPT or Claude along with your notes, and ask it to make a Meadow bank.'); } },
+    { label: 'Copy instructions for AI', icon: 'copy', run: async () => { const t = await safely(() => meadow.aiGuideText()); if (t) { await navigator.clipboard.writeText(t); toast('Copied. Paste it into ChatGPT or Claude, then add your notes or topic.'); } } },
     { label: 'Keyboard shortcuts', icon: 'keyboard', run: () => command('shortcuts') },
     { label: 'Compilers & runtimes', icon: 'code', run: () => command('tools') },
     { label: 'Open Meadow folder', icon: 'folder', run: () => command('app-folder') },
@@ -1224,7 +1226,7 @@ async function showQuestion(qid) {
     ),
     withPassage(q, h('div', { class: 'card-body question-body' },
       md(q.prompt, q.baseUrl),
-      q.type === 'code' ? (() => { const slot = h('div', { class: 'ref-slot' }); mountRefCard(slot); return slot; })() : null,
+      (q.type === 'code' || (state.bank.referenceSheet && String(state.bank.referenceSheet).toLowerCase() !== 'none')) ? (() => { const slot = h('div', { class: 'ref-slot' }); mountRefCard(slot); return slot; })() : null,
       h('div', { id: 'hintSlot' }),
       answer,
       h('div', { id: 'idkSlot' })
@@ -1309,7 +1311,7 @@ function renderQuestionState() {
           st.best === null ? h('span', { class: 'muted' }, st.locked ? 'hidden' : '—')
             : !scoresVisible() ? h('span', { class: 'muted' }, 'hidden')
               : h('span', null, `${fmt(st.best * q.points)}/${q.points}  `, scoreBadge(st.best))),
-        h('div', { class: 'side-row' }, h('span', { class: 'muted' }, 'Submissions'), h('span', { title: 'Save & Grade presses. Save only is not counted.' }, String(q.mode === 'grade' && !isLocked() ? st.submissions.filter(x => x.graded).length : st.submissions.length))), // only graded ones count, unless this question is only graded at the end
+        h('div', { class: 'side-row' }, h('span', { class: 'muted' }, 'Submissions'), h('span', { title: 'Save & Grade presses. Save only is not counted.' }, String(q.mode === 'grade' && !isLocked() ? st.submissions.filter(x => x.graded && !(x.result && x.result.compileError)).length : st.submissions.length))), // only graded ones count, unless this question is only graded at the end
         h('div', { class: 'side-row', title: 'Counted while this question is open, Meadow is in front and you are active. Saved with your progress.' },
           h('span', { class: 'muted' }, 'Time on question'), h('span', null, h('span', { id: 'qTimeVal' }, fmtSpent(qTimeShown(), true)), paceOn() && q.paceMs ? h('span', { class: 'muted', id: 'qTargetVal' }, ` / ${fmtSpent(paceTarget(q))}`) : null)),
         paceOn() && q.paceMs ? h('div', { class: 'pace-box', id: 'qPace', title: paceTip(q) }) : null,
@@ -1544,7 +1546,7 @@ function codeResult(r) {
   const parts = [];
   const cls = r.score >= 0.9999 ? 'good' : r.score > 0 ? 'mid' : 'bad';
   parts.push(h('div', { class: `score-line ${cls}` }, 'Score: ', h('span', { class: 'pct' }, `${fmt(r.earned)}/${fmt(r.max)} (${pct(r.score)})`)));
-  if (r.compileError) parts.push(h('div', null, h('div', { class: 'alert alert-danger', style: { marginBottom: '6px' } }, h('b', null, 'Compilation failed. '), 'Fix the errors below and submit again.'), h('pre', { class: 'out err' }, r.compileError)));
+  if (r.compileError) parts.push(h('div', null, h('div', { class: 'alert alert-danger', style: { marginBottom: '6px' } }, h('b', null, 'Compilation failed. '), 'Fix the errors below and submit again. This one doesn\'t count as a graded submission.'), h('pre', { class: 'out err' }, r.compileError)));
   if (r.error) parts.push(h('div', { class: 'alert alert-warning' }, r.error));
   if (r.tests && r.tests.length) {
     parts.push(h('div', { class: 'tests' }, h('h3', null, 'Test Results'), r.tests.map(t => {

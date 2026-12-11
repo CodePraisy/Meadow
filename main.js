@@ -350,7 +350,7 @@ function summarize(bank) {
       status: !qp || (!subs.length && !qp.draft) ? 'unanswered'
         : subs.some(s => s.graded) ? 'graded' : subs.length ? 'saved' : 'draft',
       best: qp && !locked ? qp.best : null,
-      attempts: subs.filter(s => s.graded).length,
+      attempts: subs.filter(counted).length,
       saves: subs.length,
       timeMs: qp ? qp.timeMs || 0 : 0,
       flagged: !!(qp && qp.flagged)
@@ -364,11 +364,13 @@ function calculatorFor(bank) {
   return (open && open.calculator) || bank.calculator || 'advanced';
 }
 
+const CHEATSHEETS = path.join(__dirname, 'cheatsheets');
 function publicBank(bank) {
   return {
     id: bank.id, path: bank.path, root: bank.root, title: bank.title, description: bank.description,
     timeLimitMinutes: bank.timeLimitMinutes, errors: bank.errors, allowPause: !!bank.allowPause, allowExtend: !!bank.allowExtend, calculator: calculatorFor(bank),
     isSample: path.resolve(bank.path) === path.resolve(SAMPLE_BANK),
+    referenceSheet: bank.referenceSheet, referenceInTest: bank.referenceInTest,
     shuffled: orderedQuestions(bank.id) !== bank.questions,
     questions: orderedQuestions(bank.id).map((q, i) => ({
       id: q.id, index: i, title: q.title, topic: q.topic, type: q.type, points: q.points,
@@ -391,6 +393,8 @@ function loadBankAt(p) {
 }
 
 // Has the question been submitted? Where Save & Grade is offered, only graded submissions count (Save only doesn't).
+// A graded code submission that didn't compile is shown but doesn't use up a graded submission.
+function counted(s) { return !!s.graded && !(s.result && s.result.compileError); }
 function submitted(q, qp) { return q.mode === 'grade' ? qp.submissions.some(x => x.graded) : qp.submissions.length > 0; }
 function shouldReveal(q, qp) {
   if (q.reveal === 'never') return false;
@@ -424,7 +428,7 @@ function questionView(bankId, qid) {
     for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; }
     view.mcq.choices = arr;
   }
-  const graded = qp.submissions.filter(s => s.graded).length;
+  const graded = qp.submissions.filter(counted).length;
   const live = liveGradeMax(bankId, q); // Save & Grade allowed during this test (max graded submissions), or null
   // After a finished test the answers are always shown for review.
   const revealed = !locked && (shouldReveal(q, qp) || (testOver(bankId) && qp.submissions.length > 0));
@@ -485,6 +489,14 @@ function listNoteFiles(bank) {
     }
   };
   for (const d of bank.notesDirs) walk(d, 'Bank notes', d);
+  // Meadow's built-in cheat sheets (cheatsheets/ in the app), unless the bank turns them off or picks some
+  const want = bank.cheatSheets;
+  if (want !== false && String(want).toLowerCase() !== 'none') {
+    const picks = Array.isArray(want) ? want.map(w => String(w).toLowerCase()) : (typeof want === 'string' && want.toLowerCase() !== 'all' ? [want.toLowerCase()] : null);
+    let names = [];
+    try { names = fs.readdirSync(CHEATSHEETS).filter(n => /\.md$/i.test(n)).sort(); } catch {}
+    for (const n of names) if (!picks || picks.some(w => n.toLowerCase().includes(w))) add(path.join(CHEATSHEETS, n), 'Meadow cheat sheets', n.replace(/\.md$/i, ''));
+  }
   const extra = (store.settings().notes || {})[bank.id] || [];
   for (const p of extra) {
     try {
@@ -628,7 +640,7 @@ handle('question:submit', async (bankId, qid, answer, wantGrade, opts = {}) => {
   const live = locked ? liveGradeMax(bankId, q) : null;
   const doGrade = !!wantGrade && q.mode === 'grade' && (!locked || !!live);
   const maxGraded = locked ? live : q.maxAttempts;
-  if (doGrade && maxGraded && qp.submissions.filter(s => s.graded).length >= maxGraded) {
+  if (doGrade && maxGraded && qp.submissions.filter(counted).length >= maxGraded) {
     throw new Error(locked ? `No graded submissions left for this question (${maxGraded} allowed in this test).` : 'No graded attempts left for this question.');
   }
   const lc = linearCurrent(bankId);
@@ -908,6 +920,16 @@ handle('bank:resetAll', async bankId => {
 });
 
 handle('notes:list', bankId => listNoteFiles(getBank(bankId)));
+// "Instructions for AI": save QUESTION_FORMAT.md (the prompt to give ChatGPT/Claude so it writes a bank) wherever you like
+handle('guide:saveAi', async () => {
+  const r = await dialog.showSaveDialog(win, { title: 'Save the instructions for AI', buttonLabel: 'Save',
+    defaultPath: path.join(app.getPath('downloads'), 'Meadow - instructions for AI.md'), filters: [{ name: 'Markdown', extensions: ['md'] }, { name: 'Text', extensions: ['txt'] }] });
+  if (r.canceled || !r.filePath) return null;
+  fs.copyFileSync(FORMAT_GUIDE, r.filePath);
+  shell.showItemInFolder(r.filePath);
+  return r.filePath;
+});
+handle('guide:aiText', () => fs.readFileSync(FORMAT_GUIDE, 'utf8'));
 handle('notes:read', p => {
   const ext = path.extname(p).toLowerCase();
   const url = pathToFileURL(p).href;

@@ -10,7 +10,16 @@ function refNotes() { return (state.notes || []).filter(n => !n.missing && /\.(m
 function pickRefNote() {
   const list = refNotes();
   const p = refPrefs();
-  return list.find(n => n.path === p.note) || list.find(n => /reference|quick ?ref/i.test(n.name)) || list.find(n => /cheat|api/i.test(n.name)) || list[0] || null;
+  const want = state.bank && state.bank.referenceSheet;
+  if (want && String(want).toLowerCase() !== 'none' && !p.note) {
+    const w = String(want).toLowerCase().replace(/\.md$/, '');
+    const hit = list.find(n => n.name.toLowerCase().replace(/\.md$/, '') === w) || list.find(n => n.name.toLowerCase().includes(w));
+    if (hit) return hit;
+  }
+  const own = list.filter(n => n.group !== 'Meadow cheat sheets');
+  const lang = state.qv && state.qv.question && state.qv.question.code && String(state.qv.question.code.language || '').toLowerCase();
+  const builtin = list.find(n => n.group === 'Meadow cheat sheets' && lang && n.name.toLowerCase().startsWith(lang === 'python' ? 'python' : lang === 'java' ? 'java' : '\u0000'));
+  return list.find(n => n.path === p.note) || own.find(n => /reference|quick ?ref/i.test(n.name)) || own.find(n => /cheat|api/i.test(n.name)) || builtin || list.find(n => /reference|quick ?ref/i.test(n.name)) || list.find(n => /cheat|api/i.test(n.name)) || list[0] || null;
 }
 
 // "## Math" ... -> [{ title, body }]. Uses ### when the note has no ##. Text before the first heading becomes "Overview".
@@ -37,8 +46,9 @@ function removeRefFloat() { document.getElementById('refFloat')?.remove(); }
 // Put the card in `slot` (inside the question), or float it if it was detached last time.
 function mountRefCard(slot) {
   removeRefFloat();
+  if (state.bank && String(state.bank.referenceSheet).toLowerCase() === 'none') return;
   const note = pickRefNote();
-  if (!note || isLocked()) return;
+  if (!note || (isLocked() && !(state.bank && state.bank.referenceInTest))) return;
   const prefs = refPrefs();
   const card = h('section', { class: 'refcard' + (prefs.collapsed ? ' collapsed' : ''), 'aria-label': 'Quick reference' });
   const tabs = h('nav', { class: 'ref-tabs' });
