@@ -1057,6 +1057,12 @@ td.pace-over { color: var(--warning-text); }
 .passage-lines .pl-n { color: var(--muted); font: 12px var(--font, sans-serif); text-align: right; padding-right: 12px; user-select: none; line-height: 1.75rem; }
 .passage-lines .pl.blank { height: .9em; }
 mark.hl { background: #ffe066; color: #111827; border-radius: 2px; padding: 0 1px; cursor: pointer; }
+.hl-yellow { --hl: #ffe066; } .hl-green { --hl: #b2f2bb; } .hl-blue { --hl: #a5d8ff; } .hl-pink { --hl: #fcc2d7; }
+mark.hl[class*=hl-] { background: var(--hl); }
+.hl-swatch[class*=hl-] { background: var(--hl); }
+.hl-colors { display: inline-flex; gap: 4px; }
+.hl-pick { width: 18px; height: 18px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, .25); background: var(--hl); cursor: pointer; padding: 0; }
+.hl-pick.on { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--primary); }
 .hl-swatch { width: 11px; height: 11px; border-radius: 3px; background: #ffe066; display: inline-block; margin-right: 6px; border: 1px solid rgba(0, 0, 0, .25); }
 .passage-resizer { cursor: col-resize; background: transparent; position: relative; }
 .passage-resizer::after { content: ''; position: absolute; top: 50%; left: 2px; width: 3px; height: 38px; margin-top: -19px; border-radius: 2px; background: var(--border); }
@@ -1067,3 +1073,17 @@ mark.hl { background: #ffe066; color: #111827; border-radius: 2px; padding: 0 1p
   .passage-resizer { display: none; }
   .passage-pane { border-right: 0; border-bottom: 1px solid var(--border); max-height: 50vh; }
 }
+.passage-clear { gap: 5px; color: var(--muted); }
+.passage-clear:not(:disabled):hover { color: var(--danger-text, var(--text)); border-color: var(--danger-border, var(--border)); }
+.passage-clear:disabled { opacity: .45; cursor: default; }
+.passage-clear .clear-x { font-size: 16px; line-height: 1; margin-top: -1px; }
+.passage-head .hl-colors { margin: 0 4px; }
+.hl-erase { --hl: var(--card); }
+.hl-pick.hl-erase { background: repeating-linear-gradient(135deg, var(--card) 0 3px, var(--border) 3px 5px); position: relative; }
+.hl-pick.hl-erase::after { content: '⌫'; position: absolute; inset: 0; display: grid; place-items: center; font-size: 10px; color: var(--text); }
+.hl-swatch.hl-erase { background: repeating-linear-gradient(135deg, var(--card) 0 2px, var(--muted) 2px 3px); }
+/* narrow passage pane: the highlighter tools wrap onto a second line instead of running off the edge */
+.passage-head { flex-wrap: wrap; row-gap: 6px; min-width: 0; }
+.passage-head .grow { flex: 1 1 0; min-width: 0; }
+.passage-head .hl-colors { flex-wrap: wrap; }
+.passage-head .btn { white-space: nowrap; }
