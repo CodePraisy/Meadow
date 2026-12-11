@@ -922,8 +922,8 @@ handle('bank:resetAll', async bankId => {
 handle('notes:list', bankId => listNoteFiles(getBank(bankId)));
 // "Instructions for AI": save QUESTION_FORMAT.md (the prompt to give ChatGPT/Claude so it writes a bank) wherever you like
 handle('guide:saveAi', async () => {
-  const r = await dialog.showSaveDialog(win, { title: 'Save the instructions for AI', buttonLabel: 'Save',
-    defaultPath: path.join(app.getPath('downloads'), 'Meadow - instructions for AI.md'), filters: [{ name: 'Markdown', extensions: ['md'] }, { name: 'Text', extensions: ['txt'] }] });
+  const r = await dialog.showSaveDialog(win, { title: 'Save the detailed instructions', buttonLabel: 'Save',
+    defaultPath: path.join(app.getPath('downloads'), 'Meadow - detailed instructions.md'), filters: [{ name: 'Markdown', extensions: ['md'] }, { name: 'Text', extensions: ['txt'] }] });
   if (r.canceled || !r.filePath) return null;
   fs.copyFileSync(FORMAT_GUIDE, r.filePath);
   shell.showItemInFolder(r.filePath);
