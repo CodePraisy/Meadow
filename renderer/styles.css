@@ -1045,3 +1045,25 @@ td.pace-over { color: var(--warning-text); }
 .linear-note { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 18px; border: 1px dashed var(--border); border-radius: 10px; }
 .linear-next { width: 100%; justify-content: center; grid-column: 1 / -1; }
 .drag-area.locked { pointer-events: none; opacity: .7; }
+/* Reading passages (SAT style) */
+.question-body.has-passage { padding: 0; }
+.passage-split { --pas: 50%; display: grid; grid-template-columns: minmax(220px, var(--pas)) 7px minmax(260px, 1fr); min-height: 420px; max-height: calc(100vh - 230px); }
+.passage-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-right: 1px solid var(--border); background: var(--surface-2, var(--card)); }
+.passage-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px 8px 18px; border-bottom: 1px solid var(--border); flex: none; }
+.passage-title { font-weight: 600; font-size: 14px; }
+.passage-text { overflow: auto; padding: 16px 22px 28px; font-family: Georgia, 'Times New Roman', serif; font-size: 16.5px; line-height: 1.75; }
+.passage-text p { margin: 0 0 1em; }
+.passage-lines .pl { display: grid; grid-template-columns: 2.4em 1fr; }
+.passage-lines .pl-n { color: var(--muted); font: 12px var(--font, sans-serif); text-align: right; padding-right: 12px; user-select: none; line-height: 1.75rem; }
+.passage-lines .pl.blank { height: .9em; }
+mark.hl { background: #ffe066; color: #111827; border-radius: 2px; padding: 0 1px; cursor: pointer; }
+.hl-swatch { width: 11px; height: 11px; border-radius: 3px; background: #ffe066; display: inline-block; margin-right: 6px; border: 1px solid rgba(0, 0, 0, .25); }
+.passage-resizer { cursor: col-resize; background: transparent; position: relative; }
+.passage-resizer::after { content: ''; position: absolute; top: 50%; left: 2px; width: 3px; height: 38px; margin-top: -19px; border-radius: 2px; background: var(--border); }
+.passage-resizer:hover::after, .passage-resizer.dragging::after { background: var(--primary); }
+.passage-q { overflow: auto; padding: 18px 22px; min-width: 0; }
+@container (max-width: 760px) {
+  .passage-split { grid-template-columns: 1fr; max-height: none; }
+  .passage-resizer { display: none; }
+  .passage-pane { border-right: 0; border-bottom: 1px solid var(--border); max-height: 50vh; }
+}

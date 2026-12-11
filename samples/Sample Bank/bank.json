@@ -1,6 +1,6 @@
 {
   "title": "Sample Bank — Data Structures",
-  "description": "A tour of every question type: multiple choice, select-all, type-in (text and numbers), dropdowns, click-and-drag (ordering, building code from blocks, sorting into groups, matching), auto-graded coding in Java, Python and JavaScript, and a written question that is only saved.",
+  "description": "A tour of every question type: multiple choice, select-all, type-in (text and numbers), dropdowns, click-and-drag (ordering, building code from blocks, sorting into groups, matching), auto-graded coding in Java, Python and JavaScript, a reading-passage question (SAT style) and a written question that is only saved.",
   "timeLimitMinutes": 50,
   "allowPause": false,
   "allowExtend": false,
@@ -13,6 +13,12 @@
         "min-heap-checkbox",
         "bst-height-numeric",
         "number-bases-blanks"
+      ]
+    },
+    {
+      "title": "Reading",
+      "questions": [
+        "sat-reading"
       ]
     },
     {

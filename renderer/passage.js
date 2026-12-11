@@ -1,0 +1,90 @@
+'use strict';
+// Reading passages (SAT style): the passage on the left, the question on the right, with a divider you can drag.
+// Select text in the passage and press Highlight (or Ctrl+Shift+H) to mark it; highlights are kept per question.
+
+const PASSAGE_SPLIT_KEY = 'meadow-passage-split';
+function passageHlKey(q) { return state.bank ? `meadow-hl|${state.bank.id}|${q.id}` : null; }
+
+// Inline Markdown for numbered lines: **bold**, *italic*, `code`, plus escaping.
+function passageInline(t) {
+  const esc = String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return esc.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|[^*])\*(?!\s)(.+?)\*/g, '$1<i>$2</i>').replace(/`([^`]+)`/g, '<code>$1</code>');
+}
+
+function buildPassageText(q) {
+  if (!q.passageLineNumbers) return md(q.passage, q.passageBaseUrl || q.baseUrl);
+  // one source line = one numbered line; every 5th number shown, like printed reading tests
+  const box = h('div', { class: 'passage-lines' });
+  String(q.passage).replace(/\r\n/g, '\n').split('\n').forEach((line, i) => {
+    const n = i + 1;
+    const row = h('div', { class: 'pl' + (line.trim() ? '' : ' blank') }, h('span', { class: 'pl-n', 'aria-hidden': 'true' }, n % 5 === 0 ? String(n) : ''));
+    const txt = h('span', { class: 'pl-t' }); txt.innerHTML = passageInline(line) || '&nbsp;';
+    row.append(txt); box.append(row);
+  });
+  return box;
+}
+
+function withPassage(q, body) {
+  if (!q.passage) return body;
+  const text = h('div', { class: 'passage-text' }, buildPassageText(q));
+  const key = passageHlKey(q);
+  const saved = key && localStorage.getItem(key);
+  if (saved) text.innerHTML = saved; // keeps your highlights from last time
+  const save = () => { if (key) { if (text.querySelector('.hl')) localStorage.setItem(key, text.innerHTML); else localStorage.removeItem(key); } };
+  const highlight = () => {
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed || !text.contains(sel.anchorNode) || !text.contains(sel.focusNode)) { toast('Select some text in the passage first.'); return; }
+    const range = sel.getRangeAt(0);
+    // wrap every text node in the selection, so highlights can cross bold text and paragraphs
+    const walker = document.createTreeWalker(range.commonAncestorContainer.nodeType === 3 ? range.commonAncestorContainer.parentNode : range.commonAncestorContainer, NodeFilter.SHOW_TEXT);
+    const nodes = [];
+    while (walker.nextNode()) { const n = walker.currentNode; if (range.intersectsNode(n) && n.textContent.trim() && !n.parentElement.closest('.pl-n')) nodes.push(n); }
+    for (const n of nodes) {
+      let start = n === range.startContainer ? range.startOffset : 0, end = n === range.endContainer ? range.endOffset : n.textContent.length;
+      if (end <= start) continue;
+      let node = n;
+      if (start > 0) node = node.splitText(start);
+      if (end - start < node.textContent.length) node.splitText(end - start);
+      if (node.parentElement.classList.contains('hl')) continue;
+      const mark = h('mark', { class: 'hl' }); node.replaceWith(mark); mark.append(node);
+    }
+    sel.removeAllRanges();
+    save();
+  };
+  // click a highlight to remove it
+  text.addEventListener('click', e => {
+    const m = e.target.closest('mark.hl');
+    if (!m || !window.getSelection().isCollapsed) return;
+    m.replaceWith(...m.childNodes); text.normalize(); save();
+  });
+  const clearBtn = h('button', { type: 'button', class: 'btn btn-link btn-sm', onclick: () => { text.querySelectorAll('mark.hl').forEach(m => m.replaceWith(...m.childNodes)); text.normalize(); save(); } }, 'Clear');
+  const pane = h('section', { class: 'passage-pane', 'aria-label': 'Passage' },
+    h('div', { class: 'passage-head' }, h('span', { class: 'passage-title' }, q.passageTitle || 'Passage'), h('span', { class: 'grow' }),
+      h('button', { type: 'button', class: 'btn btn-outline btn-sm passage-hl-btn', title: 'Highlight the selected text (Ctrl+Shift+H). Click a highlight to remove it.', onmousedown: e => e.preventDefault(), onclick: highlight }, h('span', { class: 'hl-swatch' }), 'Highlight'),
+      clearBtn),
+    text);
+  pane._highlight = highlight;
+  const bar = h('div', { class: 'passage-resizer', title: 'Drag to resize. Double-click to reset.', role: 'separator', 'aria-orientation': 'vertical' });
+  const wrap = h('div', { class: 'passage-split' }, pane, bar, h('div', { class: 'passage-q' }, ...body.childNodes));
+  body.classList.add('has-passage');
+  body.append(wrap);
+  const setSplit = f => { wrap.style.setProperty('--pas', `${Math.round(Math.min(0.75, Math.max(0.25, f)) * 1000) / 10}%`); };
+  setSplit(+localStorage.getItem(PASSAGE_SPLIT_KEY) || 0.5);
+  bar.addEventListener('dblclick', () => { localStorage.removeItem(PASSAGE_SPLIT_KEY); setSplit(0.5); });
+  bar.addEventListener('mousedown', e => {
+    e.preventDefault();
+    const r = wrap.getBoundingClientRect();
+    bar.classList.add('dragging');
+    const move = ev => { const f = (ev.clientX - r.left) / r.width; setSplit(f); localStorage.setItem(PASSAGE_SPLIT_KEY, String(Math.min(0.75, Math.max(0.25, f)))); };
+    const up = () => { bar.classList.remove('dragging'); window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); };
+    window.addEventListener('mousemove', move); window.addEventListener('mouseup', up);
+  });
+  return body;
+}
+
+document.addEventListener('keydown', e => {
+  if (!(e.ctrlKey || e.metaKey) || !e.shiftKey || e.key.toLowerCase() !== 'h') return;
+  const pane = document.querySelector('.passage-pane');
+  if (!pane) return;
+  e.preventDefault(); pane._highlight();
+});

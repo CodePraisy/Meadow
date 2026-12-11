@@ -1221,13 +1221,13 @@ async function showQuestion(qid) {
       h('span', { class: 'badge', style: { background: 'rgba(255,255,255,.18)' } }, `${q.points} pt${q.points === 1 ? '' : 's'}`),
       h('button', { class: 'flag-btn', id: 'flagBtn', type: 'button', onclick: () => toggleFlag() })
     ),
-    h('div', { class: 'card-body question-body' },
+    withPassage(q, h('div', { class: 'card-body question-body' },
       md(q.prompt, q.baseUrl),
       q.type === 'code' ? (() => { const slot = h('div', { class: 'ref-slot' }); mountRefCard(slot); return slot; })() : null,
       h('div', { id: 'hintSlot' }),
       answer,
       h('div', { id: 'idkSlot' })
-    ),
+    )),
     footer
   );
 

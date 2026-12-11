@@ -1,0 +1,15 @@
+{
+  "title": "Reading: main idea",
+  "topic": "Reading",
+  "type": "mcq",
+  "points": 1,
+  "passageTitle": "Passage: Urban gardens",
+  "prompt": "Which choice best states the main idea of the passage?",
+  "choices": [
+    { "text": "City gardens mostly matter because they lower grocery bills.", "feedback": "Food is mentioned, but the passage stresses community and climate benefits." },
+    { "text": "Community gardens give cities several benefits beyond the food they grow.", "correct": true },
+    { "text": "Most city residents would rather garden than buy vegetables.", "feedback": "The passage never compares preferences." },
+    { "text": "Rooftop gardens are more useful than gardens on empty lots.", "feedback": "The passage doesn't rank kinds of gardens." }
+  ],
+  "explanation": "Each paragraph adds a benefit (shade and cooler streets, stormwater, neighbours meeting), so the central claim is that gardens do more than grow food."
+}

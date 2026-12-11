@@ -383,6 +383,23 @@ function normalizeCode(info, dir) {
   };
 }
 
+// "passage": "text" (or lines, or a file name like "passage.md"), "passageFile": "x.md", or a passage.md next to the question.
+function loadPassage(info, dir) {
+  if (!info || !dir) return null;
+  let text = info.passage ?? null, from = dir;
+  const file = info.passageFile || (typeof text === 'string' && /^[^\n]{1,200}\.(md|markdown|txt|html)$/i.test(text.trim()) ? text.trim() : null);
+  if (file) {
+    const f = path.resolve(dir, file);
+    if (!exists(f)) throw new Error(`Passage file not found: ${file}`);
+    text = fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, ''); from = path.dirname(f);
+  } else if (text === null && exists(path.join(dir, 'passage.md')) && info !== null && !info.questions) {
+    text = fs.readFileSync(path.join(dir, 'passage.md'), 'utf8').replace(/^\uFEFF/, '');
+  }
+  if (Array.isArray(text)) text = text.join('\n');
+  if (!text || !String(text).trim()) return null;
+  return { text: String(text), title: info.passageTitle || null, lineNumbers: info.passageLineNumbers, baseDir: from };
+}
+
 function loadQuestion(entry, root, index, section, defaults = {}) {
   let info, dir = null, id;
   if (typeof entry === 'string') {
@@ -429,6 +446,15 @@ function loadQuestion(entry, root, index, section, defaults = {}) {
   // Pace: how long this question should take. On the question, or a default from the section / bank.
   q.paceMs = parseMinutes(info.minutes ?? info.pace ?? info.paceMinutes ?? info.targetTime ?? info.timeTarget ?? info.expectedTime);
   q.paceSource = q.paceMs ? 'question' : null;
+  // Reading passage shown beside the question (SAT style). A section's passage is shared by all its questions.
+  const own = loadPassage(info, dir || root);
+  const pas = own || defaults.passage || null;
+  if (pas) {
+    q.passage = pas.text;
+    q.passageTitle = (own ? info.passageTitle : null) ?? pas.title ?? null;
+    q.passageLineNumbers = isOn((own ? info.passageLineNumbers : undefined) ?? pas.lineNumbers ?? false);
+    q.passageBaseDir = pas.baseDir;
+  }
   if (!q.paceMs && defaults.minutesPerPoint) { q.paceMs = Math.round(Number(defaults.minutesPerPoint) * q.points * 60000) || null; q.paceSource = q.paceMs ? 'bank' : null; }
   if (!q.paceMs && defaults.minutesPerQuestion) { q.paceMs = parseMinutes(defaults.minutesPerQuestion); q.paceSource = q.paceMs ? 'bank' : null; }
   // Calculator for this question (or its section), when it differs from the bank's. null = use the bank's.
@@ -482,7 +508,7 @@ function loadBank(p) {
   const sectionShuffle = [];
   if (Array.isArray(manifest.sections || manifest.zones)) {
     (manifest.sections || manifest.zones).forEach((s, si) => {
-      const defaults = { partialCredit: s.partialCredit ?? manifest.partialCredit, ...paceDefaults(s, manifest), calculator: s.calculator ?? s.calculatorMode };
+      const defaults = { partialCredit: s.partialCredit ?? manifest.partialCredit, ...paceDefaults(s, manifest), calculator: s.calculator ?? s.calculatorMode, passage: loadPassage(s, root) };
       sectionShuffle[si] = s.shuffle !== undefined ? isOn(s.shuffle) : shuffleAll;
       for (const e of asArray(s.questions)) entries.push({ entry: (e && e.id && !e.type && !e.prompt && Object.keys(e).length <= 2) ? e.id : e, section: s.title || s.name || null, sectionIndex: si, defaults });
     });
@@ -597,6 +623,8 @@ function publicQuestion(q) {
   const base = {
     id: q.id, index: q.index, section: q.section, title: q.title, topic: q.topic, tags: q.tags,
     type: q.type, prompt: q.prompt, baseUrl: pathToFileURL(q.baseDir + path.sep).href,
+    passage: q.passage || null, passageTitle: q.passageTitle || null, passageLineNumbers: !!q.passageLineNumbers,
+    passageBaseUrl: q.passage ? pathToFileURL((q.passageBaseDir || q.baseDir) + path.sep).href : null,
     points: q.points, maxAttempts: q.maxAttempts, mode: q.mode, hint: q.hint, reveal: q.reveal, paceMs: q.paceMs || null, paceSource: q.paceSource, calculator: q.calculator || null,
     hasAnswer: !!(q.referenceAnswer || q.explanation || (q.mcq && q.mcq.gradable) || (q.text && q.text.gradable) || (q.drag && q.drag.gradable) || (q.code && Object.keys(q.code.solution).length))
   };

@@ -52,6 +52,7 @@ function describe(q, sub) {
   const out = [];
   out.push(`# Question: ${q.title}${q.topic ? ` (topic: ${q.topic})` : ''}`);
   out.push(`Worth ${q.points} point(s). Type: ${q.type === 'code' ? `coding (${q.code.language})` : q.type === 'mcq' ? (q.mcq.multiple ? 'select all that apply' : 'multiple choice') : q.type === 'drag' ? `click-and-drag (${{ list: 'put the items in order', parsons: 'build the answer from blocks, in order; some blocks are distractors', match: 'match each item to its partner', buckets: 'sort the items into groups' }[q.drag.layout]})` : q.text.blanks.every(b => b.choices) ? 'dropdown' : 'type-in'}.`);
+  if (q.passage) out.push(`## ${q.passageTitle || 'Passage'} (the student reads this before answering)`, clip(q.passage, 8000));
   out.push('## Prompt', clip(q.prompt, 6000));
 
   const ans = sub.answer || {};

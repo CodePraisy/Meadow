@@ -69,6 +69,15 @@ Paths are relative to the **question's folder** (folder banks) or to the **folde
 
 Images work in prompts, choices, labels, hints, explanations and notes. An inline question can also set `"dir": "some/folder"` to pick its own base folder for images.
 
+### Reading passages (any question type)
+
+| Field | Meaning |
+|---|---|
+| `passage` | Markdown text (or a list of lines, or a file name ending in .md) shown beside the question, SAT style. On a section, shared by all its questions. |
+| `passageFile` | A file with the passage, relative to the question folder (or the bank for a section). A `passage.md` in a question folder is used automatically. |
+| `passageTitle` | Heading above the passage, e.g. `"Text 1"`. |
+| `passageLineNumbers` | `true` to number each line (every 5th shown). Write one line of the passage per line. |
+
 ## 3. Multiple choice — `mcq` / `checkbox`
 
 ```json
