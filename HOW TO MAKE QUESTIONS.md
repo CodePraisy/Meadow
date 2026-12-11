@@ -4,7 +4,7 @@ This guide is for **you**, the person making practice tests. It walks through ea
 
 **Three ways to make a bank**
 
-1. **Let an AI write it (fastest).** In Meadow, open **☰ menu › Download detailed instructions** (or **Copy detailed instructions**). Give that file to ChatGPT or Claude together with your notes, slides or an old exam, and say what you want ("20 questions on recursion, 2 coding questions, 45 minutes"). Save its answer as a `.json` file and open it. See section 15.
+1. **Let an AI write it (fastest).** In Meadow, open **☰ menu › Download guide** (or **Copy guide**). Give that file to ChatGPT or Claude together with your notes, slides or an old exam, and say what you want ("20 questions on recursion, 2 coding questions, 45 minutes"). Save its answer as a `.json` file and open it. See section 15.
 2. **Copy the sample bank.** **Open bank › Open sample bank** has every question type. Its files (in `samples/Sample Bank/`) are good templates: copy one and change the words.
 3. **Write it by hand** using the examples in this guide, starting with section 3.
 
@@ -794,7 +794,7 @@ Notes in Markdown can include images (`![](diagram.png)`, relative to the note) 
 
 **To share:** zip the bank folder, or the `.json` file together with its `images/` and `notes/` folders. The other person unzips it and opens it in Meadow. Progress is stored on each computer separately, in `%APPDATA%\Meadow`.
 
-**To have an AI write a bank:** open **☰ menu › Download detailed instructions** (saves the file) or **Copy detailed instructions** (puts it on your clipboard), so you never have to find the file on GitHub. Give it to the AI, attach your notes or an old exam if you have them, and ask, for example:
+**To have an AI write a bank:** open **☰ menu › Download guide** (saves the file) or **Copy guide** (puts it on your clipboard), so you never have to find the file on GitHub. Give it to the AI, attach your notes or an old exam if you have them, and ask, for example:
 
 > Using this format, make a Meadow practice test as a single JSON file on *binary search trees*, with `"calculator": "basic"`: 5 multiple choice, 2 select-all, 2 dropdown, 3 click-and-drag (one ordering, one sort-into-groups, one matching), 3 type-in (use `numeric` where possible), 2 Java coding questions using the Grader test harness (each with `Solution.java`, `Main.java`, hidden `Tests.java` and a `solution`), and 1 essay with `mode: "save"` and a `referenceAnswer`. Give each question a unique `id`, `points`, `topic` and an `explanation`. Double every backslash in LaTeX.
 

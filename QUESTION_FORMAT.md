@@ -1,6 +1,6 @@
 # Instructions for an AI: write a Meadow question bank
 
-> **For the person using this file:** give this whole file to ChatGPT, Claude or another AI, then add your topic, notes, slides or an old exam, and say how many questions of each kind you want. In Meadow: **☰ menu › Download detailed instructions** (or **Copy detailed instructions**). The friendly, step-by-step guide for people is **HOW TO MAKE QUESTIONS.md**.
+> **For the person using this file:** give this whole file to ChatGPT, Claude or another AI, then add your topic, notes, slides or an old exam, and say how many questions of each kind you want. In Meadow: **☰ menu › Download guide** (or **Copy guide**). The friendly, step-by-step guide for people is **HOW TO MAKE QUESTIONS.md**.
 
 ---
 
