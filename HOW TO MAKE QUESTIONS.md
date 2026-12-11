@@ -12,13 +12,14 @@ This is the step-by-step guide. For every field and option, see **QUESTION_FORMA
 6. [Multiple choice and select-all](#6-multiple-choice-and-select-all)
 7. [Type-in boxes](#7-type-in-boxes) (and dropdowns)
 8. [Click-and-drag questions](#8-click-and-drag-questions)
-9. [Save-only (written) questions](#9-save-only-written-questions)
-10. [Coding questions, step by step](#10-coding-questions-step-by-step)
-11. [Notes](#11-notes)
-12. [Testing your questions and fixing errors](#12-testing-your-questions-and-fixing-errors)
-13. [Sharing a bank, and making one with AI](#13-sharing-a-bank-and-making-one-with-ai)
-14. [Pace, pausing, extra time and the calculator](#14-pace-pausing-extra-time-and-the-calculator)
-15. [Practice mode, Test mode, the AI tutor and exporting](#15-practice-mode-test-mode-the-ai-tutor-and-exporting)
+9. [Reading passages (SAT style)](#9-reading-passages-sat-style)
+10. [Save-only (written) questions](#10-save-only-written-questions)
+11. [Coding questions, step by step](#11-coding-questions-step-by-step)
+12. [Notes](#12-notes)
+13. [Testing your questions and fixing errors](#13-testing-your-questions-and-fixing-errors)
+14. [Sharing a bank, and making one with AI](#14-sharing-a-bank-and-making-one-with-ai)
+15. [Pace, pausing, extra time and the calculator](#15-pace-pausing-extra-time-and-the-calculator)
+16. [Practice mode, Test mode, the AI tutor and exporting](#16-practice-mode-test-mode-the-ai-tutor-and-exporting)
 
 ---
 
@@ -93,7 +94,7 @@ Both can hold every question type, so you can switch later. **New bank from temp
 }
 ```
 
-That is four kinds of question: multiple choice, a type-in number, a dropdown and a click-and-drag ordering. `"timeLimitMinutes": 20` suggests a 20-minute limit in Test mode, and `"allowPause": false` (the default) means the test clock keeps running once started; set it to `true` to let students pause. `"allowExtend": false` (the default) leaves **Allow extra time** unticked when a test starts. `"calculator": "advanced"` (the default) gives students the scientific calculator; use `"basic"` for a four-function one or `"none"` for no calculator. `"minutes": 2` on the last question is its **pace** target. All of these are explained in section 14.
+That is four kinds of question: multiple choice, a type-in number, a dropdown and a click-and-drag ordering. `"timeLimitMinutes": 20` suggests a 20-minute limit in Test mode, and `"allowPause": false` (the default) means the test clock keeps running once started; set it to `true` to let students pause. `"allowExtend": false` (the default) leaves **Allow extra time** unticked when a test starts. `"calculator": "advanced"` (the default) gives students the scientific calculator; use `"basic"` for a four-function one or `"none"` for no calculator. `"minutes": 2` on the last question is its **pace** target. All of these are explained in section 15.
 
 3. In Meadow: **Open bank › Open bank file**, then pick the file.
 4. Edit the file, save it, and press **F5** in Meadow to reload. Your answers are kept.
@@ -409,7 +410,57 @@ Students drag items with the mouse, or click an item and then click where it goe
 
 Items, group names and pairs can use Markdown, `code` and `$math$`. Students can also use the keyboard: **Enter** picks an item up, **Enter** on a box puts it there, **↑/↓** reorders a list, **Delete** sends an item back.
 
-## 9. Save-only (written) questions
+## 9. Reading passages (SAT style)
+
+Give a question a **passage** and the question opens in two halves, like the digital SAT: the passage on the left, the question and its answer on the right. Any question type works (multiple choice is the usual one).
+
+**One question with its own passage.** In a single-file bank:
+
+```json
+{
+  "id": "garden-main-idea",
+  "type": "mcq",
+  "title": "Reading: main idea",
+  "passageTitle": "Text 1",
+  "passage": "When a vacant lot becomes a community garden, the change is easy to see...\n\nOn hot afternoons, planted ground can be several degrees cooler...",
+  "prompt": "Which choice best states the main idea of the passage?",
+  "choices": [
+    { "text": "City gardens mostly matter because they lower grocery bills." },
+    { "text": "Community gardens give cities several benefits beyond the food they grow.", "correct": true },
+    { "text": "Most city residents would rather garden than buy vegetables." }
+  ]
+}
+```
+
+In a folder bank, put the passage in a **`passage.md`** file next to the question's `info.json` and Meadow picks it up by itself (see `samples/Sample Bank/questions/sat-reading`). You can also point at a file with `"passage": "passage.md"` or `"passageFile": "texts/garden.md"`.
+
+**Several questions about the same passage (a reading set).** Put the passage on a **section** in `bank.json`; every question in that section shows it:
+
+```json
+"sections": [
+  {
+    "title": "Reading set 1",
+    "passageTitle": "Text 1",
+    "passageFile": "passages/garden.md",
+    "questions": ["garden-main-idea", "garden-word-meaning", "garden-evidence"]
+  }
+]
+```
+
+A question's own `passage` wins over its section's.
+
+**Line numbers.** Add `"passageLineNumbers": true` and write the passage one line per line (as in a poem or an older printed test). Meadow numbers the lines and shows 5, 10, 15… in the margin, so prompts can say *"In line 10, the word…"*.
+
+**What students can do with it:**
+
+- **Resize**: drag the divider between the passage and the question (double-click it to go back to half and half). The passage reaches down to the bottom of the window and scrolls by itself when it is long, so the question stays in view.
+- **Highlight**: select text and click **Highlight** (or press **Ctrl+Shift+H**). Pick **yellow, green, blue or pink** from the dots; clicking a dot while text is selected highlights it in that colour, and highlighting over an existing highlight recolours it.
+- **Unhighlight part of it**: pick the **⌫ eraser**, select the highlighted words to remove, and only those words lose their highlight. Clicking a highlight removes all of it, and **Clear all** removes every highlight in the passage.
+- Highlights are kept for each question, so they are still there when you come back.
+
+The AI tutor is given the passage too, so its explanations can quote it. Passages are Markdown, so **bold**, *italics*, lists and images (section 5) all work.
+
+## 10. Save-only (written) questions
 
 These have no answer key. The student presses **Save**, then can view your reference answer.
 
@@ -428,9 +479,9 @@ These have no answer key. The student presses **Save**, then can view your refer
 
 `"mode": "save"` works on any question type. For example, a coding question with no tests becomes "write it and save it".
 
-**Save & Grade vs. Save only.** Questions with an answer key or tests get both buttons: **Save & Grade** scores the answer, and **Save only** keeps it without using an attempt. Questions with `"mode": "save"` or no key get just **Save**.
+**Save & Grade vs. Save only.** Questions with an answer key or tests get both buttons: **Save & Grade** scores the answer, and **Save only** keeps it without using an attempt. Only **Save & Grade** counts as a submission (the *Submissions* number beside the question), and a question set to show its answer after you submit waits for a Save & Grade. Questions with `"mode": "save"` or no key get just **Save**.
 
-## 10. Coding questions, step by step
+## 11. Coding questions, step by step
 
 A coding question has:
 
@@ -606,7 +657,7 @@ Writing Java inside JSON strings by hand is fiddly (every newline is `\n`, every
 - Write it as a folder bank, which needs no escaping.
 - Write a small builder script like `practice-tests/build-practice-test.js`, which keeps the Java readable and writes the JSON for you (`node build-practice-test.js`).
 
-## 11. Notes
+## 12. Notes
 
 - **Folder bank:** drop files into the `notes/` folder.
 - **Single-file bank:** make a `notes/` folder next to the `.json` file.
@@ -616,7 +667,7 @@ Open notes on the **Notes** page or beside a question with **Ctrl+B**. Markdown,
 
 Notes in Markdown can include images (`![](diagram.png)`, relative to the note) and math, just like prompts.
 
-## 12. Testing your questions and fixing errors
+## 13. Testing your questions and fixing errors
 
 - **F5** reloads the bank after every edit.
 - A **red box** on the overview lists questions that failed to load, with the file and the JSON error position.
@@ -625,7 +676,7 @@ Notes in Markdown can include images (`![](diagram.png)`, relative to the note) 
 - **☰ menu › Compilers & runtimes** shows whether Java and Python were found.
 - **Reset question** (on the question page) and **Reset all progress** (on the overview) let you test from a clean start.
 
-## 13. Sharing a bank, and making one with AI
+## 14. Sharing a bank, and making one with AI
 
 **To share:** zip the bank folder, or the `.json` file together with its `images/` and `notes/` folders. The other person unzips it and opens it in Meadow. Progress is stored on each computer separately, in `%APPDATA%\Meadow`.
 
@@ -635,7 +686,7 @@ Notes in Markdown can include images (`![](diagram.png)`, relative to the note) 
 
 Then open it, press **Save & Grade** with each solution pasted in, and make sure everything scores 100%.
 
-## 14. Pace, pausing, extra time and the calculator
+## 15. Pace, pausing, extra time and the calculator
 
 Meadow always records how long you spend on each question (only while the question is open, Meadow is in front, and you have touched the mouse or keyboard in the last 3 minutes). Give questions a target time and Meadow also tells you whether you are **ahead or behind pace**.
 
@@ -718,21 +769,17 @@ While paused, the **whole window is blurred and locked**: nothing behind the pau
 - The overview's **Time** column shows time spent / target for every question, in amber when over. Exports include both.
 - In Test mode each attempt keeps its own times.
 
-## 15. Practice mode, Test mode, the AI tutor and exporting
+## 16. Practice mode, Test mode, the AI tutor and exporting
 
 Every bank's overview page has a **Mode** switch:
 
 - **Practice**: hints, notes, "Show correct answer" and the AI tutor are all available. Untick **Show my scores** to hide grades until you click *Reveal this score*. Tick **AI explains wrong answers automatically** to get an explanation as soon as an answer is wrong.
-- **Test**: click **Start attempt** after choosing a **time limit** (type minutes, use a quick pick, or tick *No time limit*; the bank's `timeLimitMinutes` is suggested). A countdown shows in the top bar, turns red in the last 5 minutes and warns you at 5 and 1 minutes. By default the clock **keeps running** like a real exam: switching to Practice, going home, opening another bank or closing Meadow does not stop it, and if it reaches 0 while you are away your saved answers are graded. If the bank has `"allowPause": true` (see section 14), the clock **pauses** whenever you leave the test (the top bar shows *paused*; click it to go back and the clock starts again from where it stopped), and a **Pause** button on the Mode card stops the clock and hides the questions until you press **Resume**. When it reaches 0, your last saved answers (and anything typed but not saved) are graded automatically. During the test there are no hints, notes, answers or AI. Answers are only saved. When you click **Finish test & see results**, everything is graded at once and you can review it (the AI tutor turns back on for the review). Every attempt is kept: the **Test attempts** table shows each one with its time limit, how long it took and its score. Click **Review** to look back at one. When an attempt is finished, choose a time limit again and click **Start attempt N** to try again.
+- **Test**: click **Start attempt** after choosing a **time limit** (type minutes, use a quick pick, or tick *No time limit*; the bank's `timeLimitMinutes` is suggested). A countdown shows in the top bar, turns red in the last 5 minutes and warns you at 5 and 1 minutes. By default the clock **keeps running** like a real exam: switching to Practice, going home, opening another bank or closing Meadow does not stop it, and if it reaches 0 while you are away your saved answers are graded. If the bank has `"allowPause": true` (see section 15), the clock **pauses** whenever you leave the test (the top bar shows *paused*; click it to go back and the clock starts again from where it stopped), and a **Pause** button on the Mode card stops the clock and hides the questions until you press **Resume**. When it reaches 0, your last saved answers (and anything typed but not saved) are graded automatically. During the test there are no hints, notes, answers or AI. Answers are only saved, unless you turned on Save & Grade for the test (see *Test options* below; on by default for coding questions). When you click **Finish test & see results**, everything is graded at once and you can review it (the AI tutor turns back on for the review). Every attempt is kept: the **Test attempts** table shows each one with its time limit, how long it took and its score. Click **Review** to look back at one. When an attempt is finished, choose a time limit again and click **Start attempt N** to try again.
 - **Attempts in Practice**: click **New practice attempt** to start over with blank answers. Your earlier practice attempts are kept, and **Open** switches back to one. Practice and test attempts are separate. The **Study timer…** button gives you a simple countdown for practice that grades nothing.
 - **Reset test**: while a test attempt is running, **Reset test** (on the Mode card, and in the button row above the question list) throws that attempt away: its saved answers and its clock are deleted and you are back at *Ready to start*. When no attempt is running, **Clear test history** deletes every finished test attempt. Practice answers are never touched.
 - **Autosave** (off by default): tick **Autosave** under any question, on the Mode card, or in **Settings**. Your answer is then saved (like pressing **Save**, never graded) a few seconds after you stop changing it and when you move to another question. Autosaves replace each other, so your list of submissions doesn't fill up; **Save & Grade** still works as usual. Handy in Test mode, where your last *saved* answer is what gets graded.
-- **Time and pace**: see section 14.
-- **Reading passages (SAT style)**: give any question a `passage` and it opens split in two: the passage on the left, the question on the right, with a divider you can drag (double-click resets it). Select text and press **Highlight** (or Ctrl+Shift+H) to mark it; click a highlight to remove it. Ways to add one:
-  - `"passage": "text…"` (Markdown, or a list of lines) on the question, or `"passage": "passage.md"` / `"passageFile": "passage.md"` for a file. A `passage.md` in a question folder is picked up by itself.
-  - Put `passage` on a **section** in `bank.json` and every question in that section shares it (a reading set).
-  - `"passageTitle": "Text 1"` names it; `"passageLineNumbers": true` numbers each line, showing 5, 10, 15… like a printed test.
-  - Works with every question type; the AI tutor sees the passage too. See `sat-reading` in the sample bank.
+- **Time and pace**: see section 15.
+- **Reading passages (SAT style)**: see section 9.
 - **Quick Reference on coding questions**: if the bank has a Markdown note (one with *reference* in its name is picked first), coding questions show it under the prompt with each `##` section as a tab, like a Java API sheet. Click its header to fold it away, or the detach button to pop it out into a window you can drag, resize from the corner and fold down to its title bar. Meadow remembers your choice. It is hidden during a test, like other notes. The sample bank has `Java Quick Reference.md` as an example.
 - **Typing π and roots**: in number and formula boxes and in the calculator, `pi`, `sqrt` and `cbrt` turn into **π**, **√** and **∛** as you type (`2pi` → `2π`); words like `spin` are left alone. To change which root it is, press **↑ / ↓** right after the root sign, or use the **Root − 3 +** chip under the box: ∛ becomes ∜, then ⁵√, ⁶√ and so on (any root can also be typed as a small number before √, like `⁵√32`).
 - **Convert to fraction**: when a number or formula box holds a decimal that is a fraction, a small **a/b Convert to fraction** chip appears under it (`0.75 → 3/4`, `11.733333 → 176/15`, `0.5x + 0.333 → (1/2)x + 1/3`). Click it to swap the decimals for exact fractions; Ctrl+Z puts them back. Repeating decimals need a few repeats typed (`0.333`, `0.1666`), so `3.1416` is never turned into a fraction. In the calculator, **a/b** does the same for results.
@@ -742,11 +789,12 @@ Every bank's overview page has a **Mode** switch:
 
 **AI tutor:** click the **Settings** button in the top bar (the sliders icon, or Ctrl+,), paste an OpenAI API key and click **Save key** (see *ChatGPT tutor: getting an API key* in `README.md`). Under each graded submission, click **Explain my mistake**. You get a short, bullet-point explanation of why your answer is wrong and why the right answer is right, and you can ask follow-up questions. The key is encrypted and never shown again.
 
-**Test options** (on the card where you start a test attempt):
+**Test options** (on the card where you start a test attempt; Meadow remembers your last choices):
 
 - **Save & Grade during the test**: separately for coding questions (on by default, up to 20 graded submissions each) and other questions (off by default; 1 graded submission when you turn it on). Graded answers show their score straight away, and each question keeps its best graded score.
 - **Questions**: *Move freely* (default) or *One question at a time*: you only see the question you are on, **Next question** saves it and locks it, you can't go back, and later questions (and their titles) stay hidden.
 - **Time per question**: *No limit* (default), *each question's target time*, or the same number of minutes for every question. When it runs out your answer is saved and you are moved on.
 - With *one question at a time* **and** a time per question, extra time (Extend) is switched off; with only one of them it is still available.
+- When a question's time runs out with *Move freely*, you can still open it again later to look at it, but it is read-only. With *One question at a time*, the overview hides the question list and just shows which question you are on; after the last one you are asked to finish the test.
 
 **Export:** **Export results** on the overview (or **Ctrl+E**) saves a Markdown or JSON file with every question, your answers, scores, the correct answers and everything the AI tutor wrote, so you can paste it into notes or another AI.
