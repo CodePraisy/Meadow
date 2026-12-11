@@ -1036,3 +1036,12 @@ td.pace-over { color: var(--warning-text); }
 .refcard.floating .ref-head { cursor: move; }
 .refcard.floating.collapsed { resize: none; height: auto !important; }
 .ref-head .grow { flex: 1; }
+/* Test options on the start card */
+.gn-box { display: grid; gap: 10px; margin: 6px 0 4px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2, transparent); }
+.gn-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.gn-row .time-input { width: 70px; }
+.gn-inline { display: inline-flex; align-items: center; gap: 6px; }
+.pq-select { width: auto; max-width: 100%; }
+.linear-note { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 18px; border: 1px dashed var(--border); border-radius: 10px; }
+.linear-next { width: 100%; justify-content: center; grid-column: 1 / -1; }
+.drag-area.locked { pointer-events: none; opacity: .7; }

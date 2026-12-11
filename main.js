@@ -155,8 +155,11 @@ function modeInfo(bankId) {
     testStartedAt: mode === 'test' && att ? att.startedAt : null,
     testFinishedAt: mode === 'test' && att ? att.finishedAt || null : null,
     // the open test attempt and its clock (paused unless you are in the test)
-    openTest: open ? { n: open.n, startedAt: open.startedAt, timeLimitMin: open.timeLimitMin || null, clock: clockView(open), allowPause: canPause(open), userPaused: !!open.userPaused, allowExtend: !!open.allowExtend, extendUnlocked: !!open.extendUnlocked, extraMin: open.extraMin || 0 } : null,
-    defaultTimeLimit: m.lastTimeLimit ?? null
+    openTest: open ? { n: open.n, startedAt: open.startedAt, timeLimitMin: open.timeLimitMin || null, clock: clockView(open), allowPause: canPause(open), userPaused: !!open.userPaused, allowExtend: !!open.allowExtend, extendUnlocked: !!open.extendUnlocked, extraMin: open.extraMin || 0 , gradeNow: open.gradeNow || null, perQuestion: open.perQuestion || null, linear: !!open.linear, linearPos: open.linearPos || 0 } : null,
+    defaultTimeLimit: m.lastTimeLimit ?? null,
+    defaultGradeNow: m.lastGradeNow || GRADE_NOW_DEFAULT,
+    defaultPerQuestion: m.lastPerQuestion || null,
+    defaultLinear: !!m.lastLinear
   };
 }
 
@@ -171,6 +174,40 @@ function setModeInfo(bankId, patch) {
 function pkey(bankId) {
   const att = currentAttempt(bankId);
   return att ? att.key : `${bankId}-test-none`;
+}
+// Save & Grade during a test, chosen on the start card: coding questions on with 20 graded submissions by default,
+// other questions off (1 graded submission when turned on).
+const GRADE_NOW_DEFAULT = { code: { on: true, max: 20 }, other: { on: false, max: 1 } };
+function normGradeNow(g) {
+  const one = (x, d) => ({ on: x && x.on !== undefined ? !!x.on : d.on, max: Math.max(1, Math.min(99, Math.round(Number(x && x.max) || d.max))) });
+  return { code: one(g && g.code, GRADE_NOW_DEFAULT.code), other: one(g && g.other, GRADE_NOW_DEFAULT.other) };
+}
+// Optional time limit per question (off by default): each question's target time, or the same minutes for all.
+function normPerQuestion(p) {
+  if (!p || !p.mode || p.mode === 'off') return null;
+  if (p.mode === 'target') return { mode: 'target' };
+  const min = Number(p.min);
+  return Number.isFinite(min) && min > 0 ? { mode: 'fixed', min: Math.min(min, 600) } : null;
+}
+function questionLimitMs(bankId, q) {
+  if (!testLocked(bankId)) return null;
+  const pq = currentAttempt(bankId)?.perQuestion;
+  if (!pq) return null;
+  return pq.mode === 'fixed' ? pq.min * 60000 : q.paceMs || null;
+}
+// One question at a time (chosen on the start card; off by default): the question you are on, or null.
+function linearCurrent(bankId) {
+  if (!testLocked(bankId)) return null;
+  const att = currentAttempt(bankId);
+  if (!att || !att.linear) return null;
+  return orderedQuestions(bankId)[att.linearPos || 0] || null;
+}
+function liveGradeMax(bankId, q) {
+  if (q.mode !== 'grade' || !testLocked(bankId)) return null;
+  const att = currentAttempt(bankId);
+  if (!att || !att.gradeNow) return null; // attempts started before this option: graded at the end only
+  const g = att.gradeNow[q.type === 'code' ? 'code' : 'other'];
+  return g && g.on ? g.max : null;
 }
 function testLocked(bankId) { if (modeName(bankId) !== 'test') return false; const a = currentAttempt(bankId); return !a || !a.finished; }
 function testOver(bankId) { if (modeName(bankId) !== 'test') return false; const a = currentAttempt(bankId); return !!a && !!a.finished; }
@@ -218,8 +255,11 @@ async function finishTestAttempt(bankId, by) {
     if (!qp.submissions.length && qp.draft) qp.submissions.push({ id: Date.now().toString(36) + q.index, time: new Date().toISOString(), answer: qp.draft, graded: false, autoSaved: true });
     const last = qp.submissions[qp.submissions.length - 1];
     if (!last || q.mode !== 'grade') continue;
-    try { Object.assign(last, await gradeAnswer(q, last.answer), { graded: true }); } catch (e) { Object.assign(last, { graded: true, score: 0, earned: 0, max: q.points, error: e.message }); }
-    qp.best = last.score;
+    if (!last.liveGraded) {
+      try { Object.assign(last, await gradeAnswer(q, last.answer), { graded: true }); } catch (e) { Object.assign(last, { graded: true, score: 0, earned: 0, max: q.points, error: e.message }); }
+    }
+    // with Save & Grade during the test, the question keeps its best graded score
+    qp.best = Math.max(...qp.submissions.filter(x => x.graded).map(x => x.score || 0), last.score || 0);
   }
   store.save(att.key, p, true);
   att.finished = true;
@@ -385,6 +425,7 @@ function questionView(bankId, qid) {
     view.mcq.choices = arr;
   }
   const graded = qp.submissions.filter(s => s.graded).length;
+  const live = liveGradeMax(bankId, q); // Save & Grade allowed during this test (max graded submissions), or null
   // After a finished test the answers are always shown for review.
   const revealed = !locked && (shouldReveal(q, qp) || (testOver(bankId) && qp.submissions.length > 0));
   return {
@@ -394,7 +435,8 @@ function questionView(bankId, qid) {
       const i = list.indexOf(q);
       view.index = i;
       const p = store.progress(pkey(bankId));
-      return { index: i, total: list.length, prev: list[i - 1]?.id || null, next: list[i + 1]?.id || null,
+      const lin = !!linearCurrent(bankId);
+      return { index: i, total: list.length, prev: lin ? null : list[i - 1]?.id || null, next: lin ? null : list[i + 1]?.id || null,
         flagged: list.filter(x => p.questions[x.id]?.flagged).map(x => x.id) };
     })(),
     modeInfo: mi,
@@ -406,7 +448,10 @@ function questionView(bankId, qid) {
       submissions: qp.submissions.slice().reverse(),
       best: locked ? null : qp.best,
       gradedCount: graded,
-      attemptsLeft: q.maxAttempts && !locked ? Math.max(0, q.maxAttempts - graded) : null,
+      linear: !!linearCurrent(bankId),
+      qLimitMs: questionLimitMs(bankId, q),
+      attemptsLeft: locked ? (live ? Math.max(0, live - graded) : null) : q.maxAttempts ? Math.max(0, q.maxAttempts - graded) : null,
+      liveGrade: live ? { max: live, used: graded } : null,
       locked,
       finished: testOver(bankId),
       revealed,
@@ -488,7 +533,23 @@ handle('bank:newFromTemplate', async () => {
   return loadBankAt(r.filePath);
 });
 
-handle('question:get', async (bankId, qid) => { await expireIfDue(bankId); return questionView(bankId, qid); });
+handle('question:get', async (bankId, qid) => {
+  await expireIfDue(bankId);
+  const cur = linearCurrent(bankId); // one question at a time: only the current one can be opened
+  return questionView(bankId, cur && cur.id !== qid ? cur.id : qid);
+});
+// One question at a time: lock the current question and move on (or say the last one is done).
+handle('test:advance', async (bankId, fromQid) => {
+  const att = currentAttempt(bankId);
+  if (!att || !att.linear || !testLocked(bankId)) throw new Error('This test lets you move between questions freely.');
+  const list = orderedQuestions(bankId);
+  const pos = att.linearPos || 0;
+  if (fromQid && list[pos] && list[pos].id !== fromQid) return { next: list[pos].id }; // already moved on
+  att.linearPos = Math.min(pos + 1, list.length);
+  const idx = attemptsIndex(bankId); const m = idx.test; const a = m.list.find(x => x.n === att.n); if (a) a.linearPos = att.linearPos;
+  saveAttempts(bankId, idx);
+  return { next: list[att.linearPos]?.id || null };
+});
 
 handle('question:draft', async (bankId, qid, answer) => {
   await expireIfDue(bankId);
@@ -539,11 +600,21 @@ handle('question:submit', async (bankId, qid, answer, wantGrade, opts = {}) => {
   const k = pkey(bankId);
   const qp = store.questionProgress(k, qid);
   // In test mode answers are only saved; everything is graded when the test is finished.
-  const doGrade = !!wantGrade && q.mode === 'grade' && !testLocked(bankId);
-  if (doGrade && q.maxAttempts && qp.submissions.filter(s => s.graded).length >= q.maxAttempts) {
-    throw new Error('No graded attempts left for this question.');
+  // ...unless the test was started with Save & Grade on for this kind of question.
+  const locked = testLocked(bankId);
+  const live = locked ? liveGradeMax(bankId, q) : null;
+  const doGrade = !!wantGrade && q.mode === 'grade' && (!locked || !!live);
+  const maxGraded = locked ? live : q.maxAttempts;
+  if (doGrade && maxGraded && qp.submissions.filter(s => s.graded).length >= maxGraded) {
+    throw new Error(locked ? `No graded submissions left for this question (${maxGraded} allowed in this test).` : 'No graded attempts left for this question.');
   }
+  const lc = linearCurrent(bankId);
+  if (lc && lc.id !== q.id) throw new Error("You've moved past this question: one question at a time, no going back.");
+  if (testLocked(bankId) && currentAttempt(bankId)?.linear && !lc) throw new Error('You have finished every question. Finish the test to grade it.');
+  const qLim = questionLimitMs(bankId, q);
+  if (qLim && (qp.timeMs || 0) > qLim + 5000) throw new Error("Time's up for this question: your last saved answer is kept.");
   const sub = { id: Date.now().toString(36), time: new Date().toISOString(), answer, graded: doGrade, timeMs: qp.timeMs || 0 };
+  if (doGrade && locked) sub.liveGraded = true;
   // Autosave keeps one rolling saved answer instead of piling up submissions
   if (opts && opts.auto && !doGrade) {
     sub.autoSaved = true;
@@ -698,8 +769,10 @@ handle('attempt:new', async (bankId, opts = {}) => {
     // the clock starts now (you clicked Start inside the test) and pauses whenever you leave it
     Object.assign(att, { finished: false, finishedAt: null, timeLimitMin: lim, usedMs: 0, runningSince: now.toISOString(), lastSeen: now.toISOString(), allowPause: !!bank.allowPause, calculator: bank.calculator || 'advanced',
       // Extend button: chosen on the start card (the bank's allowExtend is the default). Unlocking it later is allowed but recorded.
-      allowExtend: opts.allowExtend !== undefined ? !!opts.allowExtend : !!bank.allowExtend, extraMin: 0, extensions: [] });
-    setModeInfo(bankId, { lastTimeLimit: lim });
+      allowExtend: opts.allowExtend !== undefined ? !!opts.allowExtend : !!bank.allowExtend, extraMin: 0, extensions: [],
+      gradeNow: normGradeNow(opts.gradeNow), perQuestion: normPerQuestion(opts.perQuestion), linear: !!opts.linear, linearPos: 0 });
+    if (att.linear && att.perQuestion) att.allowExtend = false; // fixed time per question with no going back: no extra time
+    setModeInfo(bankId, { lastTimeLimit: lim, lastGradeNow: att.gradeNow, lastPerQuestion: att.perQuestion, lastLinear: att.linear });
   }
   store.save(key, { questions: {} }, true);
   m.list.push(att);
@@ -727,6 +800,7 @@ handle('test:extend', async (bankId, minutes, unlock) => {
   const att = openTestAttempt(bankId);
   if (!att) throw new Error('There is no test in progress.');
   if (!att.timeLimitMin) throw new Error('This attempt has no time limit, so there is nothing to extend.');
+  if (att.linear && att.perQuestion) throw new Error('This test has a set time for each question, so extra time is not available.');
   const min = Number(minutes);
   if (!Number.isFinite(min) || min <= 0 || min > 240) throw new Error('Choose between 1 and 240 extra minutes.');
   if (!att.allowExtend && !att.extendUnlocked) {

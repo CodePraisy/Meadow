@@ -595,6 +595,48 @@ function buildStartTest(b, n) {
   const sync = () => { input.disabled = none.checked; extend.disabled = none.checked; extendLabel.classList.toggle('muted', none.checked); };
   none.addEventListener('change', sync); sync();
   const chips = [15, 30, 50, 60, 75, 90, 120].map(v => h('button', { class: 'chip', onclick: () => { none.checked = false; sync(); input.value = v; } }, `${v}`));
+  // Save & Grade during the test, per kind of question, and an optional time limit per question
+  const gn = m.defaultGradeNow || { code: { on: true, max: 20 }, other: { on: false, max: 1 } };
+  const gradeRow = (key, label, d) => {
+    const on = h('input', { type: 'checkbox', checked: !!d.on, 'data-gn': key });
+    const max = h('input', { type: 'number', class: 'text-input time-input', min: 1, max: 99, step: 1, value: d.max, 'data-gn-max': key, 'aria-label': `${label}: graded submissions allowed` });
+    const syncG = () => { max.disabled = !on.checked; };
+    on.addEventListener('change', syncG); syncG();
+    return { el: h('div', { class: 'gn-row' }, h('label', { class: 'check' }, on, ` ${label}: Save & Grade during the test`), h('span', { class: 'muted small' }, 'up to'), max, h('span', { class: 'muted small' }, 'graded submissions each')),
+      get: () => ({ on: on.checked, max: Number(max.value) || d.max }) };
+  };
+  const gCode = gradeRow('code', 'Coding questions', gn.code);
+  const gOther = gradeRow('other', 'Other questions', gn.other);
+  const pqDef = m.defaultPerQuestion || null;
+  const pqSel = h('select', { class: 'text-input pq-select', 'aria-label': 'Time per question' },
+    h('option', { value: 'off', selected: !pqDef }, 'No limit'),
+    h('option', { value: 'target', selected: pqDef?.mode === 'target' }, "Each question's target time"),
+    h('option', { value: 'fixed', selected: pqDef?.mode === 'fixed' }, 'The same for every question:'));
+  const pqMin = h('input', { type: 'number', class: 'text-input time-input', min: 1, max: 600, step: 1, value: pqDef?.min || 5, 'aria-label': 'Minutes per question' });
+  const pqMinWrap = h('span', { class: 'gn-inline' }, pqMin, h('span', { class: 'muted small' }, 'min'));
+  const syncPq = () => { pqMinWrap.hidden = pqSel.value !== 'fixed'; syncStrict(); };
+  pqSel.addEventListener('change', syncPq);
+  const navSel = h('select', { class: 'text-input pq-select', 'aria-label': 'Moving between questions' },
+    h('option', { value: 'free', selected: !m.defaultLinear }, 'Move freely: go back and forward, see every question'),
+    h('option', { value: 'linear', selected: !!m.defaultLinear }, "One question at a time: no going back, next one hidden"));
+  // A set time for each question with no going back leaves no room for extra time.
+  const strictNote = h('div', { class: 'muted small' }, 'Extra time is off: each question has its own time and you can\'t go back.');
+  function syncStrict() {
+    const strict = navSel.value === 'linear' && pqSel.value !== 'off';
+    if (strict) extend.checked = false;
+    extend.disabled = strict || none.checked;
+    extendLabel.classList.toggle('muted', strict || none.checked);
+    strictNote.hidden = !strict;
+  }
+  navSel.addEventListener('change', syncStrict);
+  none.addEventListener('change', syncStrict);
+  const testOpts = h('div', { class: 'gn-box' },
+    h('div', { class: 'gn-row' }, h('span', null, 'Questions:'), navSel),
+    gCode.el, gOther.el,
+    h('div', { class: 'gn-row', title: 'When a question runs out of time it locks, and your last saved answer is the one graded.' },
+      h('span', null, 'Time per question:'), pqSel, pqMinWrap),
+    strictNote);
+  syncPq();
   const start = h('button', { class: 'btn btn-primary' }, icon('play'), `Start attempt ${n}`);
   start.onclick = async () => {
     const lim = none.checked || input.value === '' ? null : Number(input.value);
@@ -608,7 +650,8 @@ function buildStartTest(b, n) {
     });
     if (!go) return;
     start.disabled = true;
-    const r = await safely(() => meadow.newAttempt(b.id, { timeLimitMin: lim, allowExtend: !!lim && extend.checked }));
+    const r = await safely(() => meadow.newAttempt(b.id, { timeLimitMin: lim, allowExtend: !!lim && extend.checked,
+      gradeNow: { code: gCode.get(), other: gOther.get() }, perQuestion: { mode: pqSel.value, min: Number(pqMin.value) }, linear: navSel.value === 'linear' }));
     if (!r) { start.disabled = false; return; }
     state.bank = r;
     toast(lim ? `Attempt ${n} started: ${lim} minutes. Good luck!` : `Attempt ${n} started. Good luck!`);
@@ -621,6 +664,7 @@ function buildStartTest(b, n) {
       h('label', { class: 'check' }, none, ' No time limit')),
     h('div', { class: 'start-row chips' }, h('span', { class: 'muted small' }, 'Quick pick:'), chips),
     h('div', { class: 'start-row' }, extendLabel),
+    testOpts,
     h('div', { class: 'start-row' }, start));
 }
 
@@ -869,6 +913,17 @@ async function showOverview() {
         : h('div', { class: 'empty' }, 'This bank has no questions yet. Add folders under questions/ or list them in bank.json, then press F5.')
     )
   ));
+  // One question at a time: don't show the list of questions (titles, types and topics would give the next ones away)
+  const ot = modeOf().openTest;
+  if (ot && ot.linear) {
+    const total = b.questions.length, at = Math.min((ot.linearPos || 0) + 1, total);
+    [...view.querySelectorAll('.qtable')].filter(t => t.querySelector('tbody .q-row')).forEach(t => t.replaceWith(h('div', { class: 'linear-note' },
+      h('div', null, h('b', null, 'One question at a time. '), h('span', { class: 'muted' }, ot.linearPos >= total
+        ? `You've answered all ${total} questions. Finish the test to grade it.`
+        : `You're on question ${at} of ${total}. Earlier questions are locked and later ones stay hidden until you get there.`)),
+      ot.linearPos >= total ? h('button', { class: 'btn btn-primary', onclick: () => doFinishTest() }, 'Finish test')
+        : h('button', { class: 'btn btn-primary', onclick: () => showQuestion(b.questions[0].id) }, `Go to question ${at}`, icon('chevRight')))));
+  }
   view.scrollTop = 0;
 }
 
@@ -1147,8 +1202,10 @@ async function showQuestion(qid) {
   const qv = await safely(() => meadow.getQuestion(state.bank.id, qid));
   if (!qv) return;
   state.view = 'question';
-  state.qid = qid;
+  state.qid = qv.question.id; // one question at a time sends you to the current question
   state.qv = qv;
+  qTimeUpFired = false;
+  qOverAtOpen = !!(qv.state.qLimitMs && (qv.state.timeMs || 0) >= qv.state.qLimitMs);
   state.hintShown = false;
   setActiveNav();
   const q = qv.question;
@@ -1190,7 +1247,12 @@ function renderQuestionState() {
   footer.innerHTML = '';
   const noAttempts = st.attemptsLeft === 0;
   let info;
-  if (st.locked) {
+  if (st.locked && st.liveGrade) {
+    footer.append(
+      h('button', { class: 'btn btn-primary', id: 'gradeBtn', disabled: noAttempts, onclick: () => doSubmit(true), title: 'Ctrl+Enter' }, 'Save & Grade'),
+      h('button', { class: 'btn btn-secondary', id: 'saveBtn', onclick: () => doSubmit(false), title: 'Ctrl+S' }, 'Save only'));
+    info = `${st.attemptsLeft} of ${st.liveGrade.max} graded submission${st.liveGrade.max === 1 ? '' : 's'} left · your best score counts`;
+  } else if (st.locked) {
     footer.append(h('button', { class: 'btn btn-primary', id: 'saveBtn', onclick: () => doSubmit(false), title: 'Ctrl+S' }, 'Save answer'));
     info = 'Test mode: your last saved answer is graded when you finish the test.';
   } else if (st.finished) {
@@ -1231,14 +1293,16 @@ function renderQuestionState() {
       h('div', { class: 'card-header' }, `Question ${q.index + 1} of ${position.total}`),
       h('div', { class: 'card-body' },
         h('div', { class: 'nav-pair', style: { marginBottom: '10px' } },
-          h('button', { class: 'btn btn-outline', disabled: !position.prev, onclick: () => showQuestion(position.prev), title: 'Alt+←' }, icon('chevLeft'), 'Previous'),
-          h('button', { class: 'btn btn-outline', disabled: !position.next, onclick: () => showQuestion(position.next), title: 'Alt+→' }, 'Next', icon('chevRight'))
+          state.qv.state.linear
+            ? h('button', { class: 'btn btn-primary linear-next', onclick: () => advanceLinear(false) }, position.index + 1 >= position.total ? 'Done: last question' : 'Next question', icon('chevRight'))
+            : [h('button', { class: 'btn btn-outline', disabled: !position.prev, onclick: () => showQuestion(position.prev), title: 'Alt+←' }, icon('chevLeft'), 'Previous'),
+              h('button', { class: 'btn btn-outline', disabled: !position.next, onclick: () => showQuestion(position.next), title: 'Alt+→' }, 'Next', icon('chevRight'))]
         ),
         position.flagged && position.flagged.length ? h('div', { class: 'side-flagged' }, icon('flag', 14), h('span', { class: 'grow' }, `${position.flagged.length} flagged`),
           h('button', { class: 'btn btn-link btn-sm', onclick: () => gotoFlagged(1), title: 'Alt+Shift+F', disabled: position.flagged.length === 1 && position.flagged[0] === q.id }, 'Next flagged', icon('chevRight'))) : null,
         h('div', { class: 'side-row' }, h('span', { class: 'muted' }, 'Type'), h('span', null, q.type === 'code' ? `Coding (${q.code.language})` : q.type === 'mcq' ? (q.mcq.multiple ? 'Select all' : 'Multiple choice') : q.type === 'drag' ? ({ list: 'Put in order', parsons: 'Build the answer', match: 'Matching' }[q.drag.layout] || 'Sort into groups') : q.text.blanks.every(b => b.choices) ? 'Dropdown' : 'Type-in')),
         h('div', { class: 'side-row' }, h('span', { class: 'muted' }, 'Calculator'), h('span', { class: calcMode() === 'none' ? 'muted' : null }, CALC_NAMES[calcMode()] || '—')),
-        h('div', { class: 'side-row' }, h('span', { class: 'muted' }, 'Grading'), h('span', null, st.locked ? 'Graded at the end' : q.mode === 'grade' ? 'Save & Grade' : 'Save only')),
+        h('div', { class: 'side-row' }, h('span', { class: 'muted' }, 'Grading'), h('span', null, st.locked ? (st.liveGrade ? `Save & Grade (${st.attemptsLeft} left)` : 'Graded at the end') : q.mode === 'grade' ? 'Save & Grade' : 'Save only')),
         h('div', { class: 'side-row' }, h('span', { class: 'muted' }, st.finished ? 'Test score' : 'Best score'),
           st.best === null ? h('span', { class: 'muted' }, st.locked ? 'hidden' : '—')
             : !scoresVisible() ? h('span', { class: 'muted' }, 'hidden')
@@ -1326,7 +1390,7 @@ const revealedSubs = new Set(); // practice mode with scores hidden: submissions
 const shownAnswers = new Set(); // ...and questions whose correct answer the user chose to see
 
 function buildSubmission(q, s, number, open) {
-  const hideScore = s.graded && !scoresVisible() && !revealedSubs.has(s.id);
+  const hideScore = s.graded && !s.liveGraded && !scoresVisible() && !revealedSubs.has(s.id);
   if (hideScore) s = { ...s, choices: undefined, blanks: undefined, items: undefined, result: s.result ? { ...s.result, hidden: true } : undefined };
   const body = h('div', { class: 'card-body' });
   const toggle = h('button', { class: 'btn btn-outline btn-sm' }, open ? 'Hide ▴' : 'Show ▾');
@@ -1336,13 +1400,13 @@ function buildSubmission(q, s, number, open) {
   const header = h('div', { class: 'card-header' },
     h('div', { class: 'grow' }, h('div', null, `Submitted answer ${number}`), h('div', { class: 'muted sub-meta' }, `${s.graded ? 'graded' : s.autoSaved ? 'autosaved' : 'saved'} at ${timeAgo(s.time)}${s.timeMs >= 1000 ? ` · after ${fmtSpent(s.timeMs)} on this question` : ''}`)),
     hideScore ? h('span', { class: 'badge badge-secondary' }, 'graded · score hidden')
-      : locked ? h('span', { class: 'badge badge-info' }, 'saved for grading') : scoreBadge(s.score, s.graded),
+      : locked && !s.graded ? h('span', { class: 'badge badge-info' }, 'saved for grading') : scoreBadge(s.score, s.graded),
     toggle);
 
   if (hideScore) {
     body.append(h('div', { class: 'alert alert-info' }, 'Scores are hidden (turn on "Show my scores" on the overview). ',
       h('button', { class: 'btn btn-link btn-sm', onclick: () => { revealedSubs.add(s.id); renderQuestionState(); } }, 'Reveal this score')));
-  } else if (locked) {
+  } else if (locked && !s.graded) {
     body.append(h('div', { class: 'alert alert-info' }, 'Saved. In Test mode this answer is graded when you finish the test; you can keep changing it until then.'));
   } else if (!s.graded) {
     body.append(h('div', { class: 'alert alert-info' }, q.mode === 'grade'
@@ -1504,8 +1568,45 @@ function codeResult(r) {
   return parts;
 }
 
+// One question at a time: save, lock this question and go to the next (forced when its time runs out).
+async function advanceLinear(forced) {
+  const qv = state.qv; if (!qv) return;
+  const q = qv.question, last = qv.position.index + 1 >= qv.position.total;
+  if (!forced) {
+    const ok = await askConfirm({ title: last ? 'Done with the last question?' : 'Go to the next question?', iconName: 'chevRight',
+      ok: last ? 'Done' : 'Next question', cancel: 'Stay here',
+      message: "Your answer is saved. You can't come back to this question.",
+      detail: last ? 'Then finish the test from the overview to grade it.' : null });
+    if (!ok || state.qid !== q.id) return;
+  }
+  if (draftHasAnswer(currentAnswer()) && !submitting) await doSubmit(false, true);
+  const r = await safely(() => meadow.advanceTest(state.bank.id, q.id));
+  if (!r) return;
+  if (forced) toast(last ? "Time's up for the last question: answer saved." : "Time's up for that question: answer saved, on to the next one.");
+  if (r.next) showQuestion(r.next); else { await showOverview(); setTimeout(() => doFinishTest(), 300); }
+}
+// Time limit per question: when it runs out, save and move on.
+let qTimeUpFired = false, qOverAtOpen = false;
+function lockTimedOut() {
+  view.querySelectorAll('.question-body input, .question-body textarea, .question-body select, .question-body button:not(.ref-btn):not(.ref-tab), #qfooter button').forEach(el => { el.disabled = true; });
+  view.querySelector('.drag-area')?.classList.add('locked');
+  state.editors.forEach(e => e.editor.updateOptions({ readOnly: true }));
+  const body = view.querySelector('.question-body');
+  if (body && !body.querySelector('.timeup-note')) body.prepend(h('div', { class: 'alert alert-warning timeup-note' }, "Time's up for this question. Your last saved answer is the one that will be graded."));
+}
+async function questionTimeUp() {
+  if (qTimeUpFired || !state.qv) return;
+  qTimeUpFired = true;
+  const st = state.qv.state, pos = state.qv.position;
+  if (qOverAtOpen) return lockTimedOut(); // came back to a question whose time had already run out: look, don't change
+  if (st.linear) return advanceLinear(true);
+  if (draftHasAnswer(currentAnswer()) && !submitting) await doSubmit(false, true);
+  toast("Time's up for this question: your answer is saved.");
+  if (pos.next) showQuestion(pos.next); else showOverview();
+}
+
 let submitting = false;
-async function doSubmit(wantGrade) {
+async function doSubmit(wantGrade, quiet) {
   if (submitting || state.view !== 'question') return;
   const q = state.qv.question;
   if (q.type === 'code' && !state.editors.length) return toast('The editor is still loading…');
@@ -1524,7 +1625,7 @@ async function doSubmit(wantGrade) {
       state.qv = qv;
       renderQuestionState();
       const latest = qv.state.submissions[0];
-      if (latest?.graded) toast(scoresVisible() ? `Graded: ${pct(latest.score)}` : 'Graded (score hidden)'); else toast(qv.state.locked ? 'Answer saved' : 'Saved');
+      if (quiet) { /* moving on: the caller says what happened */ } else if (latest?.graded) toast(scoresVisible() || latest.liveGraded ? `Graded: ${pct(latest.score)}` : 'Graded (score hidden)'); else toast(qv.state.locked ? 'Answer saved' : 'Saved');
       const target = $('#answerSlot').firstChild && qv.state.correctAnswer && latest?.score >= 0.9999 ? $('#answerSlot') : $('#subsSlot');
       // Jump to the result only when grading; a plain save (Ctrl+S) keeps your place in the editor.
       if (latest?.graded) target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -2092,17 +2193,20 @@ function paceRemainingText() {
 function renderPace() {
   const box = document.getElementById('qPace');
   const q = state.qv?.question;
-  if (box && q?.paceMs) {
+  const qLim = state.qv?.state?.qLimitMs;
+  if (qLim && state.view === 'question' && state.qv.state.locked && qTimeShown() >= qLim) questionTimeUp();
+  if (box && (q?.paceMs || qLim)) {
     const t = qTimeShown();
-    const target = paceTarget(q);
+    const target = qLim || paceTarget(q);
     const done = state.qv.state.submissions.length > 0 || draftHasAnswer(state.qv.state.draft);
-    const spare = done ? 0 : spareForCurrent(); // time saved up on other questions
+    const spare = done || qLim ? 0 : spareForCurrent(); // time saved up on other questions (not with a hard limit)
     const frac = t / target;
     const usingSpare = !done && t > target && t <= target + spare;
     const cls = usingSpare ? 'close' : frac > 1 ? 'behind' : frac > 0.8 ? 'close' : 'ahead';
     const spareTxt = spare >= 15000 ? ` (+ ${fmtSpent(spare, true)} saved up)` : '';
     const msg = done
       ? (t <= target ? `Answered ${fmtSpent(target - t, true)} under target` : `Answered ${fmtSpent(t - target, true)} over target`)
+      : qLim ? (t < qLim ? `${fmtSpent(qLim - t, true)} left (time limit for this question)` : "Time's up for this question")
       : t <= target ? `${fmtSpent(target - t, true)} left for this question${spareTxt}`
         : usingSpare ? `Using time saved up: ${fmtSpent(target + spare - t, true)} left`
           : `${fmtSpent(t - target - spare, true)} over target`;
@@ -2259,6 +2363,7 @@ document.addEventListener('keydown', e => {
 
 // ---------------------------------------------------------------- extra time
 function extendButton(ot) {
+  if (ot && ot.linear && ot.perQuestion) return null; // set time per question, no going back: no extra time
   const on = !!(ot && (ot.allowExtend || ot.extendUnlocked));
   return h('button', {
     class: 'btn btn-outline', onclick: doExtendTest,

@@ -737,4 +737,11 @@ Every bank's overview page has a **Mode** switch:
 
 **AI tutor:** click the **Settings** button in the top bar (the sliders icon, or Ctrl+,), paste an OpenAI API key and click **Save key** (see *ChatGPT tutor: getting an API key* in `README.md`). Under each graded submission, click **Explain my mistake**. You get a short, bullet-point explanation of why your answer is wrong and why the right answer is right, and you can ask follow-up questions. The key is encrypted and never shown again.
 
+**Test options** (on the card where you start a test attempt):
+
+- **Save & Grade during the test**: separately for coding questions (on by default, up to 20 graded submissions each) and other questions (off by default; 1 graded submission when you turn it on). Graded answers show their score straight away, and each question keeps its best graded score.
+- **Questions**: *Move freely* (default) or *One question at a time*: you only see the question you are on, **Next question** saves it and locks it, you can't go back, and later questions (and their titles) stay hidden.
+- **Time per question**: *No limit* (default), *each question's target time*, or the same number of minutes for every question. When it runs out your answer is saved and you are moved on.
+- With *one question at a time* **and** a time per question, extra time (Extend) is switched off; with only one of them it is still available.
+
 **Export:** **Export results** on the overview (or **Ctrl+E**) saves a Markdown or JSON file with every question, your answers, scores, the correct answers and everything the AI tutor wrote, so you can paste it into notes or another AI.
