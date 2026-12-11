@@ -1103,6 +1103,5 @@ mark.hl[class*=hl-] { background: var(--hl); }
 .frq-actions { display: flex; align-items: center; gap: 12px; padding-top: 12px; }
 .frq-note { padding: 10px 16px 0; }
 .answer-area textarea { overflow-y: hidden; resize: vertical; }
-/* Images in questions sit on white in dark mode so dark lines and transparent PNG/SVG stay readable.
-   Opt out with ![alt](pic.png "no-bg") or by ending the file name in .dark.png / .dark.svg */
-[data-theme="dark"] .markdown img:not([title="no-bg"]):not([src*=".dark."]) { background: #fff; padding: 6px; border-radius: 8px; }
+/* Opt-in white card for images that are hard to see in dark mode: ![alt](pic.png "white-bg") */
+.markdown img[title="white-bg"] { background: #fff; padding: 6px; border-radius: 8px; }

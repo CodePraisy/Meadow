@@ -221,12 +221,12 @@ Markdown images show at full size. To set a width, use an HTML tag:
 
 > The sample bank's **Properties of a min-heap** question shows an image: see `samples/Sample Bank/questions/min-heap-checkbox/`.
 
-**Light and dark mode.** Students may use either theme, so make images readable on both:
+**Light and dark mode.** Students may use either theme, so check your images in both (the sun/moon button in the top bar switches):
 
-- In **dark mode, Meadow puts every question image on a white card** automatically, so black lines, text and transparent PNG/SVG backgrounds stay easy to see. The simplest rule: draw on a **white background** (or transparent) with dark lines, and it looks right in both themes.
+- Images are shown as they are. Most photos and screenshots look fine in both themes.
+- An image with **dark lines or text on a transparent background** (common for PNG/SVG diagrams and graphs) is hard to see in dark mode. For those, give it the title `white-bg` and Meadow puts it on a white card: `![graph](graph.png "white-bg")`. Or save the image with its own white background.
 - Avoid white or very light lines on a transparent background: they vanish in light mode.
-- If you made an image specially for dark mode and don't want the white card, end its file name with `.dark` (`graph.dark.png`) or give it the title `no-bg`: `![graph](graph.png "no-bg")`.
-- For SVGs, set a fill colour on text and lines instead of relying on the default, and keep enough contrast (dark grey or black on white).
+- For SVGs, set a fill colour on text and lines instead of relying on the default, and keep enough contrast.
 
 ## 6. Multiple choice and select-all
 
