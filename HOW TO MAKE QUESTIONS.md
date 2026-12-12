@@ -792,7 +792,7 @@ Notes in Markdown can include images (`![](diagram.png)`, relative to the note) 
 
 ## 15. Sharing a bank, and making one with AI
 
-**To share:** zip the bank folder, or the `.json` file together with its `images/` and `notes/` folders. The other person unzips it and opens it in Meadow. Progress is stored on each computer separately, in `%APPDATA%\Meadow`.
+**To share:** zip the bank folder (or the `.json` file together with its images and `notes/` folder) and send the `.zip`. The other person opens it directly with **Open bank › Open bank file** and picks the `.zip`: no unzipping needed. Meadow unpacks it into its own folder and finds the bank inside, even in a subfolder. Opening an updated zip with the same name replaces the old copy and keeps your progress. Progress is stored on each computer separately, in `%APPDATA%\Meadow`.
 
 **To have an AI write a bank:** open **☰ menu › Download AI instructions (.md)** (saves the file) or **Copy AI instructions** (puts it on your clipboard), so you never have to find the file on GitHub. Give it to the AI, attach your notes or an old exam if you have them, and ask, for example:
 

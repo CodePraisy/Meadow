@@ -383,7 +383,36 @@ function publicBank(bank) {
   };
 }
 
+// A zipped bank: unpack it into Meadow's own folder (same zip name = same folder, so progress is kept
+// when you open an updated zip) and open the bank inside, even if it sits in a subfolder.
+function unzipBank(zipPath) {
+  const AdmZip = require('adm-zip');
+  const name = path.basename(zipPath, path.extname(zipPath)).replace(/[<>:"/\\|?*]+/g, '_').trim() || 'Bank';
+  const dest = path.join(app.getPath('userData'), 'Imported banks', name);
+  fs.rmSync(dest, { recursive: true, force: true });
+  fs.mkdirSync(dest, { recursive: true });
+  const zip = new AdmZip(zipPath);
+  for (const e of zip.getEntries()) { // refuse entries that would land outside the folder
+    const out = path.resolve(dest, e.entryName);
+    if (out !== dest && !out.startsWith(dest + path.sep)) throw new Error(`The zip has an unsafe file path: ${e.entryName}`);
+  }
+  zip.extractAllTo(dest, true);
+  const skip = n => n.startsWith('.') || n === '__MACOSX';
+  const find = (dir, depth) => {
+    let names = [];
+    try { names = fs.readdirSync(dir).filter(n => !skip(n)); } catch { return null; }
+    if (names.includes('bank.json') || names.includes('questions')) return dir;
+    const jsons = names.filter(n => /\.json$/i.test(n) && fs.statSync(path.join(dir, n)).isFile());
+    if (jsons.length === 1) return path.join(dir, jsons[0]);
+    if (depth > 0) for (const n of names) { const f = path.join(dir, n); if (fs.statSync(f).isDirectory()) { const r = find(f, depth - 1); if (r) return r; } }
+    return null;
+  };
+  const found = find(dest, 3);
+  if (!found) throw new Error('No question bank found in the zip: it needs a bank.json (folder bank) or a single .json file.');
+  return found;
+}
 function loadBankAt(p) {
+  if (/\.zip$/i.test(p)) p = unzipBank(p);
   const bank = bankLib.loadBank(p);
   banks.set(bank.id, bank);
   rememberRecent(bank);
@@ -517,7 +546,7 @@ function handle(channel, fn) {
 
 handle('bank:pick', async kind => {
   const r = kind === 'file'
-    ? await dialog.showOpenDialog(win, { title: 'Open question bank file', properties: ['openFile'], filters: [{ name: 'Question bank', extensions: ['json'] }] })
+    ? await dialog.showOpenDialog(win, { title: 'Open question bank file', properties: ['openFile'], filters: [{ name: 'Question bank (.json or .zip)', extensions: ['json', 'zip'] }] })
     : await dialog.showOpenDialog(win, { title: 'Open question bank folder', properties: ['openDirectory'] });
   if (r.canceled || !r.filePaths.length) return null;
   return loadBankAt(r.filePaths[0]);

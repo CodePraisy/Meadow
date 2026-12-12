@@ -319,7 +319,7 @@ async function buildOpenMenu() {
   const recent = await safely(() => meadow.recentBanks()) || [];
   return menuEl([
     { label: 'Open bank folder…', icon: 'folder', kbd: 'Ctrl+O', run: () => command('open-folder') },
-    { label: 'Open bank file (.json)…', icon: 'file', kbd: 'Ctrl+Shift+O', run: () => command('open-file') },
+    { label: 'Open bank file (.json or .zip)…', icon: 'file', kbd: 'Ctrl+Shift+O', run: () => command('open-file') },
     { label: 'New bank from template…', icon: 'plus', run: () => command('new-bank') },
     { label: 'Open sample bank', icon: 'flask', run: () => command('open-sample') },
     { label: 'Download AI instructions (.md)…', icon: 'download', run: downloadAiGuide },
@@ -439,7 +439,7 @@ async function showHome() {
         h('p', { class: 'lead' }, 'Practice with your own question banks: multiple choice, fill-in-the-blank, math and auto-graded coding questions, with your notes side by side.'))),
     h('div', { class: 'tiles' },
       tile('folder', 'blue', 'Open bank folder', 'A folder with bank.json and questions/', 'open-folder'),
-      tile('file', 'green', 'Open bank file', 'One .json file with every question inline', 'open-file'),
+      tile('file', 'green', 'Open bank file', 'A .json file, or a .zip of a bank', 'open-file'),
       tile('plus', 'violet', 'New bank', 'Start from the template and edit the files', 'new-bank'),
       tile('flask', 'amber', 'Sample bank', 'Try every question type', 'open-sample')
     ),
