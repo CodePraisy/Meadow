@@ -21,6 +21,7 @@ document.addEventListener('focusin', e => {
   const t = e.target;
   if (!t || (symbolsPanel && symbolsPanel.contains(t))) return;
   if (t.closest && t.closest('.monaco-editor')) { symbolTarget = t; return; }
+  if (t.tagName === 'MATH-FIELD') { symbolTarget = t; return; }
   if (t.matches && t.matches('textarea, input[type=text], input[type=search], input:not([type]), [contenteditable=true]')) symbolTarget = t;
 });
 
@@ -37,6 +38,7 @@ function insertSymbol(text, back = 0) {
     if (ed) { ed.focus(); ed.trigger('symbols', 'type', { text }); }
     return;
   }
+  if (t.tagName === 'MATH-FIELD') { t.focus(); t.insert(text, { format: 'ascii-math' }); t.dispatchEvent(new Event('input', { bubbles: true })); return; }
   t.focus();
   if (t.isContentEditable) { document.execCommand('insertText', false, text); return; }
   const start = t.selectionStart ?? t.value.length, end = t.selectionEnd ?? start;

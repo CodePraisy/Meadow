@@ -1048,11 +1048,13 @@ function buildText(q, draft) {
     if ((b.math || b.numeric) && !b.multiline) field.addEventListener('input', () => { if (autoSymbols(field)) field.dispatchEvent(new Event('input', { bubbles: true })); }); // pi, sqrt, cbrt -> π √ ∛ (and refresh the preview)
     field.addEventListener('input', saveDraftSoon);
     field.addEventListener('keydown', e => { if (e.key === 'Enter' && !b.multiline && !e.ctrlKey) { e.preventDefault(); doSubmit(q.mode === 'grade'); } });
+    const wrapField = h('span', { class: 'mf-wrap' }, field);
+    if ((b.math || b.numeric) && !b.multiline) mountMathField(field, () => doSubmit(q.mode === 'grade'));
     return h('div', { class: 'blank' + (b.multiline ? ' multiline' : '') },
       b.label ? h('label', { class: 'blabel' }, md(b.label, q.baseUrl)) : null,
-      field,
+      wrapField,
       b.suffix ? h('span', null, b.suffix) : null,
-      (b.math || b.numeric) && !b.multiline ? h('button', { class: 'btn btn-link btn-sm sym-open', title: 'Symbols panel (Ctrl+M)', onmousedown: e => e.preventDefault(), onclick: () => { symbolTarget = field; field.focus(); toggleSymbols(true); } }, 'Σ') : null,
+      (b.math || b.numeric) && !b.multiline ? h('button', { class: 'btn btn-link btn-sm sym-open', title: 'Symbols panel (Ctrl+M)', onmousedown: e => e.preventDefault(), onclick: () => { symbolTarget = field._mathfield || field; (field._mathfield || field).focus(); toggleSymbols(true); } }, 'Σ') : null,
       h('span', { class: 'mark', 'data-mark': b.id }),
       (b.math || b.numeric) && !b.multiline ? mathPreview(field, b.math) : null);
   }));
