@@ -1108,3 +1108,27 @@ mark.hl[class*=hl-] { background: var(--hl); }
 .ai-make-body { display: flex; align-items: center; gap: 14px; padding: 16px 18px; flex-wrap: wrap; }
 .ai-make-body p { margin: 2px 0 0; }
 .ai-make-ico { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; background: var(--primary, #6b8afd); color: #fff; flex: none; }
+/* Quick Reference: a quiet pill picker instead of a big boxed select */
+.refcard select.ref-pick, #refFloat select.ref-pick {
+  -webkit-appearance: none; appearance: none;
+  height: 26px; min-height: 0; width: auto; max-width: 240px;
+  padding: 0 26px 0 10px; margin: 0;
+  font: 500 12.5px/26px inherit; font-family: inherit;
+  color: var(--muted); background-color: transparent;
+  border: 1px solid transparent; border-radius: 999px; box-shadow: none; outline: none;
+  text-overflow: ellipsis; white-space: nowrap; overflow: hidden; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%23889' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center;
+  transition: background-color .12s, color .12s, border-color .12s;
+}
+.refcard select.ref-pick:hover, #refFloat select.ref-pick:hover { background-color: var(--primary-soft, rgba(107,138,253,.12)); color: var(--text); }
+.refcard select.ref-pick:focus-visible, #refFloat select.ref-pick:focus-visible { border-color: var(--primary, #6b8afd); color: var(--text); }
+.ref-pick option { color: var(--text); background: var(--card); }
+/* Quick Reference tabs: lighter, left-aligned, accent bar on the open tab */
+.ref-tabs { width: 180px; padding: 8px; gap: 1px; }
+.ref-tab { text-align: left; padding: 7px 10px 7px 12px; font-size: 13px; color: var(--muted); position: relative; border-radius: 6px; }
+.ref-tab:hover { background: var(--surface-3); color: var(--text); }
+.ref-tab.active { background: var(--primary-soft, rgba(107,138,253,.14)); color: var(--text); font-weight: 600; }
+.ref-tab.active::before { content: ''; position: absolute; left: 3px; top: 8px; bottom: 8px; width: 3px; border-radius: 2px; background: var(--primary, #6b8afd); }
+.ref-title { font-weight: 600; }
+.ref-note { font-size: 12.5px; }

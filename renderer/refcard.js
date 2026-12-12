@@ -7,19 +7,35 @@ function refPrefs() { try { return JSON.parse(localStorage.getItem(REF_KEY)) || 
 function saveRefPrefs(p) { localStorage.setItem(REF_KEY, JSON.stringify({ ...refPrefs(), ...p })); }
 
 function refNotes() { return (state.notes || []).filter(n => !n.missing && /\.(md|markdown)$/i.test(n.path)); }
-function pickRefNote() {
+const BUILTIN = 'Meadow cheat sheets';
+const refLabel = n => n.name.replace(/\.(md|markdown)$/i, '');
+// Only sheets that fit this question: the bank's chosen sheet, the bank's own reference-style notes, and
+// built-in sheets for the question's subject (Java DSA on a Java question, Multivariable on a calc bank).
+function relevantRefNotes() {
   const list = refNotes();
+  const q = state.qv && state.qv.question;
+  const lang = q && q.code ? String(q.code.language || '').toLowerCase() : '';
+  const want = state.bank && state.bank.referenceSheet && String(state.bank.referenceSheet).toLowerCase().replace(/\.md$/, '');
+  const wanted = want && want !== 'none' ? (list.find(n => refLabel(n).toLowerCase() === want) || list.find(n => refLabel(n).toLowerCase().includes(want))) : null;
+  if (isLocked()) return wanted ? [wanted] : []; // during a test: only the sheet the bank allows
+  const subject = [state.bank && state.bank.title, state.bank && state.bank.description, q && q.topic, q && q.title].join(' ').toLowerCase();
+  const fits = n => {
+    const name = n.name.toLowerCase();
+    if (name.startsWith('java')) return lang === 'java';
+    if (name.startsWith('python')) return lang === 'python';
+    if (name.startsWith('multivariable')) return /calc|multivariable|vector|gradient|integral|derivative/.test(subject);
+    return false;
+  };
+  const own = list.filter(n => n.group !== BUILTIN && /reference|quick ?ref|cheat|formula|api/i.test(n.name));
+  own.sort((a, b) => (/reference|quick ?ref/i.test(b.name) ? 1 : 0) - (/reference|quick ?ref/i.test(a.name) ? 1 : 0));
+  const out = [];
+  for (const n of [wanted, ...own, ...list.filter(n => n.group === BUILTIN && fits(n))]) if (n && !out.includes(n)) out.push(n);
+  return out;
+}
+function pickRefNote() {
+  const list = relevantRefNotes();
   const p = refPrefs();
-  const want = state.bank && state.bank.referenceSheet;
-  if (want && String(want).toLowerCase() !== 'none' && !p.note) {
-    const w = String(want).toLowerCase().replace(/\.md$/, '');
-    const hit = list.find(n => n.name.toLowerCase().replace(/\.md$/, '') === w) || list.find(n => n.name.toLowerCase().includes(w));
-    if (hit) return hit;
-  }
-  const own = list.filter(n => n.group !== 'Meadow cheat sheets');
-  const lang = state.qv && state.qv.question && state.qv.question.code && String(state.qv.question.code.language || '').toLowerCase();
-  const builtin = list.find(n => n.group === 'Meadow cheat sheets' && lang && n.name.toLowerCase().startsWith(lang === 'python' ? 'python' : lang === 'java' ? 'java' : '\u0000'));
-  return list.find(n => n.path === p.note) || own.find(n => /reference|quick ?ref/i.test(n.name)) || own.find(n => /cheat|api/i.test(n.name)) || builtin || list.find(n => /reference|quick ?ref/i.test(n.name)) || list.find(n => /cheat|api/i.test(n.name)) || list[0] || null;
+  return list.find(n => n.path === p.note) || list[0] || null;
 }
 
 // "## Math" ... -> [{ title, body }]. Uses ### when the note has no ##. Text before the first heading becomes "Overview".
@@ -53,15 +69,15 @@ function mountRefCard(slot) {
   const card = h('section', { class: 'refcard' + (prefs.collapsed ? ' collapsed' : ''), 'aria-label': 'Quick reference' });
   const tabs = h('nav', { class: 'ref-tabs' });
   const content = h('div', { class: 'ref-content' });
-  const list = refNotes();
-  const picker = list.length > 1 ? h('select', { class: 'ref-pick', title: 'Which note to show', onclick: e => e.stopPropagation() },
-    list.map(n => h('option', { value: n.path, selected: n.path === note.path }, n.name))) : null;
+  const list = relevantRefNotes();
+  const picker = list.length > 1 ? h('select', { class: 'ref-pick', title: 'Switch reference sheet', onclick: e => e.stopPropagation() },
+    list.map(n => h('option', { value: n.path, selected: n.path === note.path }, refLabel(n)))) : null;
   if (picker) picker.addEventListener('change', () => { saveRefPrefs({ note: picker.value }); mountRefCard(slot); });
   const floating = () => card.classList.contains('floating');
   const detachBtn = h('button', { type: 'button', class: 'icon-btn ghost ref-btn', onclick: e => { e.stopPropagation(); setFloating(!floating()); } });
   const foldBtn = h('button', { type: 'button', class: 'icon-btn ghost ref-btn ref-fold', title: 'Fold away', onclick: e => { e.stopPropagation(); fold(); } }, '⌃');
   const head = h('div', { class: 'ref-head', title: 'Click to fold or unfold' },
-    h('span', { class: 'ref-title' }, 'Quick Reference'), picker ? picker : h('span', { class: 'ref-note muted' }, note.name),
+    h('span', { class: 'ref-title' }, 'Quick Reference'), picker ? picker : h('span', { class: 'ref-note muted' }, refLabel(note)),
     h('span', { class: 'grow' }), detachBtn, foldBtn);
   card.append(head, h('div', { class: 'ref-body' }, tabs, content));
   const placeholder = h('div', { class: 'ref-placeholder' }, 'Quick reference is in its own window. ',

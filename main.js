@@ -370,7 +370,7 @@ function publicBank(bank) {
     id: bank.id, path: bank.path, root: bank.root, title: bank.title, description: bank.description,
     timeLimitMinutes: bank.timeLimitMinutes, errors: bank.errors, allowPause: !!bank.allowPause, allowExtend: !!bank.allowExtend, calculator: calculatorFor(bank),
     isSample: path.resolve(bank.path) === path.resolve(SAMPLE_BANK),
-    referenceSheet: bank.referenceSheet, referenceInTest: bank.referenceInTest,
+    referenceSheet: bank.referenceSheet && typeof bank.referenceSheet === 'object' ? String(bank.referenceSheet.title || bank.referenceSheet.name || 'Reference sheet') : bank.referenceSheet, referenceInTest: bank.referenceInTest,
     shuffled: orderedQuestions(bank.id) !== bank.questions,
     questions: orderedQuestions(bank.id).map((q, i) => ({
       id: q.id, index: i, title: q.title, topic: q.topic, type: q.type, points: q.points,
@@ -518,6 +518,17 @@ function listNoteFiles(bank) {
     }
   };
   for (const d of bank.notesDirs) walk(d, 'Bank notes', d);
+  // A custom sheet written inside the bank JSON: "referenceSheet": { "title", "content" } (content = Markdown or a list of lines)
+  const rs = bank.referenceSheet;
+  if (rs && typeof rs === 'object') {
+    const title = String(rs.title || rs.name || 'Reference sheet').replace(/[<>:"/\\|?*]+/g, '_');
+    const body = Array.isArray(rs.content) ? rs.content.join('\n') : String(rs.content ?? rs.markdown ?? rs.text ?? '');
+    const dir = path.join(app.getPath('userData'), 'Inline sheets', bank.id);
+    fs.mkdirSync(dir, { recursive: true });
+    const f = path.join(dir, title + '.md');
+    fs.writeFileSync(f, body.startsWith('#') ? body : `# ${title}\n\n${body}`, 'utf8');
+    out.push({ name: title, path: f, ext: '.md', group: 'Bank notes' });
+  }
   // Meadow's built-in cheat sheets (cheatsheets/ in the app), unless the bank turns them off or picks some
   const want = bank.cheatSheets;
   if (want !== false && String(want).toLowerCase() !== 'none') {
@@ -959,15 +970,9 @@ handle('guide:saveAi', async () => {
   return r.filePath;
 });
 handle('guide:aiText', () => aiInstructions());
-// The file given to an AI: the rules and field reference, then the whole how-to guide with every worked example,
-// so the AI knows everything Meadow can do (both come from the docs, so it never goes out of date).
-function aiInstructions() {
-  const fmt = fs.readFileSync(FORMAT_GUIDE, 'utf8');
-  const howto = fs.readFileSync(HOWTO_GUIDE, 'utf8').replace(/^# .*\r?\n/, '');
-  return `${fmt.trim()}\n\n---\n\n# Appendix: the complete guide, with a worked example of every question type and option\n\n` +
-    `This is Meadow's full step-by-step guide for people. Use it with the reference above: every feature, field and example in it is something you can use. ` +
-    `Where it tells a person to click something in Meadow, that is context for you, not a step you can take.\n\n${howto.trim()}\n`;
-}
+// The file given to an AI: QUESTION_FORMAT.md only (rules + complete field reference). The how-to guide is
+// for people and mostly explains the app's buttons, which an AI writing a bank doesn't need.
+function aiInstructions() { return fs.readFileSync(FORMAT_GUIDE, 'utf8'); }
 handle('notes:read', p => {
   const ext = path.extname(p).toLowerCase();
   const url = pathToFileURL(p).href;

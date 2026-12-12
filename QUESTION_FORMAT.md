@@ -12,10 +12,10 @@
 4. Use the question type that fits the skill (sections 3–7): `mcq` / `checkbox`, `text` (numbers with `numeric`, formulas with `"math": true`), `dropdown`, `drag`, `code`, `essay`, `frq`, and add a `passage` for reading questions.
 5. Make answers **auto-gradable** wherever possible, and check every answer key twice: a wrong key is the worst mistake you can make. For coding questions, make sure the `solution` passes every test.
 6. Group questions into `sections` (e.g. *Part A: no calculator*) when the user's material has parts. Set `timeLimitMinutes` if the user mentions a time limit.
-7. If the course has a formula sheet or API reference, add a **cheat sheet** (section 1, `referenceSheet`) or suggest the built-in one that fits.
+7. **Decide on a reference sheet** (see *Reference sheets*): a built-in one if it fits the course, a custom one if the course has its own formula/API sheet (write it inline in the JSON), or none for closed-book tests. Set `referenceInTest` to match the real exam.
 8. Don't invent features that aren't listed here. If the user asks for something Meadow can't do, say so and use the closest option.
 
-The rest of this file is the complete format. When downloaded from Meadow, it is followed by an **appendix with the full how-to guide**: worked examples of every question type and option. Read both before writing.
+The rest of this file is the complete format.
 
 ---
 
@@ -44,8 +44,25 @@ The rest of this file is the complete format. When downloaded from Meadow, it is
 - `allowExtend` (optional, default `false`): whether **Allow extra time (Extend button)** starts ticked when a timed test attempt starts. With it on, **Extend time** adds minutes during the test. With it off, Extend time can still be unlocked after a warning, and the attempt is marked *extra time unlocked during the test*. Also accepted: `allowExtraTime`.
 - `calculator` (optional, default `"advanced"`): the calculator panel (Ctrl+J). `"advanced"` / `"scientific"` = scientific (powers, roots, logs, trig and inverse trig in degrees or radians, factorials, `|x|`, π, e, E notation, fractions); `"basic"` / `"four-function"` = + − × ÷, %, decimals, negatives, brackets; `"none"` = no calculator. Put it on a **section** or a **question** to change it just there (question wins over section, section over bank). A test attempt keeps the setting it started with.
 - **Shuffle** (optional, off by default): `"shuffle": true` on a section shows its questions in random order; `"shuffleQuestions": true` on the bank does that for every section (a section can opt out with `"shuffle": false`); `"shuffleSections": true` on the bank shuffles the order of the sections. A new order is picked for each attempt and kept while you work.
-- **Cheat sheets** (optional): Meadow has built-in sheets (*Java DSA Quick Reference*, *Python DSA Quick Reference*, *Multivariable Calculus Reference*). `"cheatSheets"`: `"all"` (default), `"none"`, or a list of names such as `["Java DSA", "Multivariable"]` picks which appear on the Notes page. `"referenceSheet"`: the name of one note (a built-in sheet or the bank's own Markdown note) shown as a **Quick Reference card** on every question, with each `##` heading as a tab; `"none"` hides the card. Without it, coding questions show the bank's note with *reference* in its name, or the built-in sheet for their language. `"referenceInTest": true` keeps the card visible during a test, like a formula sheet on a real exam (otherwise all notes are hidden during tests). To write your own sheet, make a Markdown note with `##` sections.
+- **Reference sheets** (optional): see *Reference sheets* below.
 - **Pace** (optional): `minutesPerQuestion` (same target for every question) or `minutesPerPoint` (target = points × this), on the bank or on a section. A question's own `minutes` wins. With `timeLimitMinutes`, questions that have no target share the rest of the limit by points. `"pace": false` turns pace off.
+
+### Reference sheets (cheat sheets)
+
+A reference sheet is what students get on the real exam: an API list or a formula sheet. Meadow shows it as a **Quick Reference card** under each question, with a tab per `##` heading; students can fold it or pop it out. In Practice mode it only offers sheets that fit the question. **You decide** whether the bank uses one, and which:
+
+| Choice | Bank fields | Use when |
+|---|---|---|
+| **Built-in sheet** | `"referenceSheet": "Java DSA"` (or `"Python DSA"`, `"Multivariable"`) | The course matches a built-in sheet: Java or Python data structures, multivariable calculus |
+| **Custom sheet** | `"referenceSheet": { "title": "AP Physics Formulas", "content": "## Kinematics\n- v = v₀ + at\n..." }` | The course has its own formula/API sheet, or the user gave you one. `content` is Markdown (or a list of lines); each `##` heading becomes a tab. Use tables, code blocks and `$math$` freely. |
+| **None** | `"referenceSheet": "none", "cheatSheets": "none"` | Closed-book tests, or memorisation is the point |
+
+- Built-in sheets: **Java DSA Quick Reference** (ArrayList, arrays, String/StringBuilder, ArrayDeque stacks and queues, PriorityQueue, HashMap/TreeMap/sets, trees, BFS, Big-O tables), **Python DSA Quick Reference** (lists, strings, deque, heapq, dict/Counter/defaultdict, BFS, Big-O), **Multivariable Calculus Reference** (vectors, lines and planes, partials and gradients, optimization and Lagrange, multiple integrals and coordinate changes, line/surface integrals, Green, Stokes, divergence).
+- With no `referenceSheet`, coding questions show the built-in sheet for their language automatically.
+- `"referenceInTest": true` keeps the sheet available **during tests** (only that sheet). Set it when the real exam allows a reference sheet; otherwise notes are hidden during tests.
+- `"cheatSheets"`: which built-in sheets appear on the Notes page: `"all"` (default), `"none"`, or a list like `["Java DSA"]`.
+- Only include what the real sheet would have: a reference sheet that gives away answers ruins the practice.
+- In a folder bank, a custom sheet can also be a Markdown file in `notes/`, named in `referenceSheet` by its file name.
 
 ## 2. Fields every question can use
 
@@ -98,69 +115,40 @@ FRQs are never auto-graded: after saving, the student (or a teacher) ticks the s
 
 ### Images in light and dark mode
 
-Reference an image once (`![graph](graph.png)`). If a file named `graph.dark.png` sits next to it, dark mode shows that one instead; otherwise the same image is used in both themes. Works for png, jpg, gif, svg and webp.
+Meadow never adds a background to images, so **transparent backgrounds work everywhere** (prompts, choices, labels, FRQ parts, passages, notes). Pick the simplest option that is readable in both themes:
 
-## 3. Multiple choice — `mcq` / `checkbox`
+1. **One transparent image, colours that read on both themes** (best, often enough). Use mid-tone colours (blue `#3b82f6`, orange `#f59e0b`, green `#10b981`, red `#ef4444`) on a transparent background. Avoid pure black or pure white lines and text. Many graphs and diagrams need nothing more.
+2. **A light/dark pair**, only when one image can't read well on both (for example black axes and labels). Reference the light file once (`![graph](graph.png)`); put `graph.dark.png` next to it and dark mode shows it instead. Works for png, jpg, gif, svg, webp.
+3. **Photos and screenshots**: just use them as they are; no dark version needed.
 
-```json
-{
-  "id": "heap-insert",
-  "title": "Heap insertion cost",
-  "type": "mcq",
-  "points": 2,
-  "prompt": "Worst-case time to insert into a binary heap of $n$ elements?",
-  "shuffle": true,
-  "choices": [
-    { "text": "$O(1)$" },
-    { "text": "$O(\\log n)$", "correct": true, "feedback": "Percolate up the height of the tree." },
-    { "text": "$O(n)$" }
-  ]
-}
-```
+If an image must have a solid background, use Meadow's exact colours so it blends in instead of showing as a box:
 
-- **One** correct choice → radio buttons. **Several** correct choices (or `"type": "checkbox"`, or `"multiple": true`) → "select all that apply".
-- `partialCredit` (select-all only). Put it on a question, on a section (`"sections": [{ "title", "partialCredit", "questions" }]`) or at the top of the bank to set it for every select-all question. A question's own setting wins over its section, which wins over the bank. Values:
-  - `true` or `"net"` (**default**): (correct picks − wrong picks) ÷ number of correct choices, never below 0.
-  - `"each"`: every choice is one decision. Ticking a correct choice or leaving a wrong one blank each earns an equal share (PrairieLearn's "every decision counts").
-  - `false`: all or nothing.
+| Theme | Card (behind question images) | Page | Text |
+|---|---|---|---|
+| Light | `#ffffff` | `#f4f6fa` | `#0f172a` |
+| Dark | `#111827` | `#0b1120` | `#e5e9f0` |
 
-  The question shows which rule applies next to "Select all that apply" (hover it for details).
-- `feedback` is shown after grading for each choice the student picked.
-- Shorthand: `"choices": ["A text", "B text"], "answer": "B"` (a letter, a 0-based index, or the choice text; use a list for several).
+For plots: matplotlib `savefig(..., transparent=True)`; for a dark version use light-coloured axes, ticks and labels (e.g. `#e5e9f0`), not a grey `dark_background` face. In SVG, set `fill`/`stroke` colours explicitly and leave the background empty.
 
-## 4. Type-in — `text`
+### Math answer syntax (`"math": true`)
 
-One box:
+Write `answer` (and expect students to type) using:
 
-```json
-{ "type": "text", "prompt": "Minimum height of a BST with 15 nodes?", "label": "Height =", "numeric": 3 }
-```
-
-Several boxes (`blanks`), each scored separately (`weight` default 1):
-
-```json
-{
-  "type": "text",
-  "prompt": "Fill in each blank.",
-  "blanks": [
-    { "label": "$13_{10}$ in binary:", "answers": ["1101", "0b1101"], "ignoreWhitespace": true },
-    { "label": "`0xFF` in decimal:", "numeric": 255 },
-    { "label": "3.14159 to 2 dp:", "numeric": { "value": 3.14, "tolerance": 0.005 } },
-    { "label": "A Java keyword:", "regex": "public|private|protected", "weight": 2 }
-  ]
-}
-```
-
-| Blank field | Meaning |
+| Write | Means |
 |---|---|
-| `answers` | Accepted answers (text). Case-insensitive unless `"caseSensitive": true`; spaces trimmed. |
-| `numeric` | Number to compare against. The key may be an expression (`"8pi/3"`, `"sqrt(2)/2"`). Students may type `255`, `2.5e3`, `1/3`, `50%`, `8π/3`, `√2/2`, `e^2`. Non-integers allow 0.01% relative error by default; override with `tolerance` (absolute) or `{ "value", "tolerance", "relative" }`. |
-| `math` | `true` (or `"type": "math"`): the answer is a **formula**, checked by value at random points, so any equivalent form counts. Works for expressions (`2*x*y + y*cos(x*y)`), vectors (`<1, 2, 3>`; students may type `⟨1,2,3⟩` or `i + 2j + 3k`) and equations (`z = 2x + 4y - 5`; any rearrangement or non-zero multiple counts). Options: `{ "vars": ["x","y"], "upToConstant": true, "tolerance": 1e-6 }`. `upToConstant` accepts answers that differ by a constant (antiderivatives, potential functions). A `+ C` (or `K`) constant of integration in the student's answer is accepted automatically; set `"upToConstant": true` to accept any added number too. |
-| `regex` | A pattern that must match the whole answer |
-| `ignoreWhitespace` | Remove all spaces before comparing |
-| `label`, `suffix`, `placeholder`, `width` | Display (label is Markdown) |
-| `multiline`, `rows` | Use a big text area |
-| `display` | What to show in the Correct answer panel instead of the first answer |
+| `2xy`, `2*x*y`, `2·x·y` | products (letters next to each other multiply) |
+| `x^2`, `x²`, `x**2` | powers |
+| `sqrt(x)`, `√x`, `√(x+1)`, `cbrt(x)`, `∛x` | roots |
+| `pi`, `π`, `e` | constants |
+| `theta`, `θ`, `rho`, `ρ`, `phi`, `φ` … | Greek variables (spelled or symbol) |
+| `sin x`, `sin(x)`, `sin^2(x)`, `sin²x`, `sin⁻¹(x)`, `arcsin(x)` | trig (also `sec csc cot`, `sinh cosh tanh`) |
+| `ln x`, `log(x)` (base 10), `exp(x)`, `abs(x)`, `|x|` | other functions |
+| `<1, 2, 3>`, `⟨1,2,3⟩`, `(1,2,3)`, `i + 2j + 3k`, `î ĵ k̂` | vectors |
+| `<1,2,3>·<4,5,6>`, `<1,2,3>×<4,5,6>`, `‖v‖` | dot, cross, length |
+| `x₁`, `x_1` | subscripted variables |
+| `z = 2x + 3y` | an equation (only one `=`) |
+
+Students can't type `∫`, `∂`, `∑` or `≤`: ask for the final result. Multi-letter variable names must be listed (`"math": { "vars": ["rate"] }`) or `rate` is read as `r·a·t·e`.
 
 ### Dropdowns — `dropdown`
 

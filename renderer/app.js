@@ -1728,7 +1728,7 @@ async function renderNote(container, note, compact) {
     const lang = langOf(note.path);
     if (lang !== 'plaintext') loadMonaco().then(m => m.editor.colorize(r.content, lang, { tabSize: 4 })).then(html => { pre.innerHTML = html; }).catch(() => {});
   } else if (r.kind === 'pdf') container.append(h('iframe', { class: 'note-frame', src: r.url }));
-  else if (r.kind === 'image') container.append(h('img', { class: 'note-image', src: r.url }));
+  else if (r.kind === 'image') { const im = h('img', { class: 'note-image', src: r.url }); container.append(im); themeImage(im); }
   else if (r.kind === 'html') container.append(h('iframe', { class: 'note-frame', src: r.url, sandbox: '' }));
   else {
     container.append(h('div', { class: 'empty' },

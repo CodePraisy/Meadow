@@ -247,6 +247,17 @@ questions/ap-frq/
   scores.dark.svg    dark mode
 ```
 
+**You often don't need a dark version at all.** Meadow never puts anything behind an image, so a **transparent** PNG or SVG sits right on the page. Draw with mid-tone colours (blue, orange, green, red) instead of black or white, and one transparent image reads well in both themes. Make a `.dark` copy only when something would be hard to see, such as black axes and labels. Photos and screenshots are fine as they are.
+
+**If an image needs a solid background, use Meadow's own colours** so it blends in instead of showing as a box (like a grey plot background sitting on the dark card):
+
+| Theme | Card (behind question images) | Page | Text |
+|---|---|---|---|
+| Light | `#ffffff` | `#f4f6fa` | `#0f172a` |
+| Dark | `#111827` | `#0b1120` | `#e5e9f0` |
+
+For matplotlib plots, save with `transparent=True`. For a dark version, make the axes, ticks and labels light (`#e5e9f0`) and keep the background transparent, rather than using a grey dark style.
+
 ## 6. Multiple choice and select-all
 
 ```json
@@ -758,7 +769,13 @@ They are listed on every bank's **Notes** page under *Meadow cheat sheets*. Codi
 { "title": "AP Calc Practice", "referenceSheet": "AP Calc Formula Sheet" }
 ```
 
-Images, tables, code and math all work in it. (Even without `referenceSheet`, coding questions pick a bank note with *reference* in its name, like `Java Quick Reference.md` in the sample bank.)
+Images, tables, code and math all work in it. For a single-file bank you can also write the sheet right inside the JSON, with no extra file:
+
+```json
+{ "title": "AP Physics 1", "referenceSheet": { "title": "AP Physics Formulas", "content": "## Kinematics\n- v = v₀ + at\n\n## Forces\n- F = ma" } }
+```
+
+In Practice mode the card only offers sheets that fit: the bank's chosen sheet, its own reference notes, and the built-in sheet for the question's language or subject. (Even without `referenceSheet`, coding questions pick a bank note with *reference* in its name, like `Java Quick Reference.md` in the sample bank.)
 
 **3. Use none.** For a closed-book test, hide the card and the built-in sheets:
 
