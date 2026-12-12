@@ -15,7 +15,7 @@
 7. If the course has a formula sheet or API reference, add a **cheat sheet** (section 1, `referenceSheet`) or suggest the built-in one that fits.
 8. Don't invent features that aren't listed here. If the user asks for something Meadow can't do, say so and use the closest option.
 
-The rest of this file is the complete format.
+The rest of this file is the complete format. When downloaded from Meadow, it is followed by an **appendix with the full how-to guide**: worked examples of every question type and option. Read both before writing.
 
 ---
 

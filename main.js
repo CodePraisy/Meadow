@@ -954,11 +954,20 @@ handle('guide:saveAi', async () => {
   const r = await dialog.showSaveDialog(win, { title: 'Save the AI instructions', buttonLabel: 'Save',
     defaultPath: path.join(app.getPath('downloads'), 'Meadow AI instructions.md'), filters: [{ name: 'Markdown', extensions: ['md'] }, { name: 'Text', extensions: ['txt'] }] });
   if (r.canceled || !r.filePath) return null;
-  fs.copyFileSync(FORMAT_GUIDE, r.filePath);
+  fs.writeFileSync(r.filePath, aiInstructions(), 'utf8');
   shell.showItemInFolder(r.filePath);
   return r.filePath;
 });
-handle('guide:aiText', () => fs.readFileSync(FORMAT_GUIDE, 'utf8'));
+handle('guide:aiText', () => aiInstructions());
+// The file given to an AI: the rules and field reference, then the whole how-to guide with every worked example,
+// so the AI knows everything Meadow can do (both come from the docs, so it never goes out of date).
+function aiInstructions() {
+  const fmt = fs.readFileSync(FORMAT_GUIDE, 'utf8');
+  const howto = fs.readFileSync(HOWTO_GUIDE, 'utf8').replace(/^# .*\r?\n/, '');
+  return `${fmt.trim()}\n\n---\n\n# Appendix: the complete guide, with a worked example of every question type and option\n\n` +
+    `This is Meadow's full step-by-step guide for people. Use it with the reference above: every feature, field and example in it is something you can use. ` +
+    `Where it tells a person to click something in Meadow, that is context for you, not a step you can take.\n\n${howto.trim()}\n`;
+}
 handle('notes:read', p => {
   const ext = path.extname(p).toLowerCase();
   const url = pathToFileURL(p).href;
