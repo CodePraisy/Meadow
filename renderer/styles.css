@@ -1133,3 +1133,15 @@ mark.hl[class*=hl-] { background: var(--hl); }
 .ref-title { font-weight: 600; }
 .ref-note { font-size: 12.5px; }
 .ref-content td, .ref-content th { vertical-align: middle; }
+/* Quick Reference content: a clean formula-sheet look */
+.ref-content { padding: 18px 22px 22px; }
+.ref-sec-title { margin: 0 0 12px; font-size: 15px; font-weight: 700; letter-spacing: .2px; color: var(--text); padding-bottom: 8px; border-bottom: 2px solid var(--primary, #6b8afd); display: inline-block; }
+.ref-content table { width: 100%; border-collapse: separate; border-spacing: 0; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; margin: 0 0 14px; font-size: 14px; }
+.ref-content thead tr:not(:has(th:not(:empty))) { display: none; }
+.ref-content th { background: var(--surface-2); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .4px; color: var(--muted); padding: 8px 14px; text-align: left; border: 0; border-bottom: 1px solid var(--border); }
+.ref-content td { padding: 9px 14px; border: 0; border-top: 1px solid var(--border); background: transparent; }
+.ref-content tbody tr:first-child td { border-top: 0; }
+.ref-content tbody tr:nth-child(even) td { background: var(--surface-2); }
+.ref-content td:first-child { width: 32%; color: var(--muted); font-size: 13px; font-weight: 500; }
+.ref-content td:only-child, .ref-content table:has(th:nth-child(3)) td:first-child { width: auto; }
+.ref-content .katex { font-size: 1.05em; }

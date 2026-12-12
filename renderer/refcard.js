@@ -143,7 +143,7 @@ function mountRefCard(slot) {
     const show = i => {
       cur = i;
       [...tabs.children].forEach((b, j) => b.classList.toggle('active', j === i));
-      content.replaceChildren(md(secs[i].body || '_Nothing here yet._', r.baseUrl));
+      content.replaceChildren(...(secs.length > 1 && secs[i].title !== 'Overview' ? [h('h3', { class: 'ref-sec-title' }, secs[i].title)] : []), md(secs[i].body || '_Nothing here yet._', r.baseUrl));
       content.scrollTop = 0;
       saveRefPrefs({ tabs: { ...(refPrefs().tabs || {}), [note.path]: i } });
     };
