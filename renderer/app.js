@@ -322,6 +322,7 @@ async function buildOpenMenu() {
     { label: 'Open bank file (.json)…', icon: 'file', kbd: 'Ctrl+Shift+O', run: () => command('open-file') },
     { label: 'New bank from template…', icon: 'plus', run: () => command('new-bank') },
     { label: 'Open sample bank', icon: 'flask', run: () => command('open-sample') },
+    { label: 'Download AI instructions (.md)…', icon: 'download', run: downloadAiGuide },
     '-',
     { header: 'Recent' },
     ...(recent.length
@@ -354,8 +355,8 @@ function buildMoreMenu() {
     { header: 'Help' },
     { label: 'How to make questions', icon: 'book', kbd: 'F1', run: () => command('guide', 'howto') },
     { label: 'Question format reference', icon: 'file', kbd: 'Shift+F1', run: () => command('guide', 'format') },
-    { label: 'Download guide…', icon: 'download', run: async () => { const p = await safely(() => meadow.saveAiGuide()); if (p) toast('Saved. Give this file to ChatGPT or Claude along with your notes, and ask it to make a Meadow bank.'); } },
-    { label: 'Copy guide', icon: 'copy', run: async () => { const t = await safely(() => meadow.aiGuideText()); if (t) { await navigator.clipboard.writeText(t); toast('Copied. Paste it into ChatGPT or Claude, then add your notes or topic.'); } } },
+    { label: 'Download AI instructions (.md)…', icon: 'download', run: downloadAiGuide },
+    { label: 'Copy AI instructions', icon: 'copy', run: copyAiGuide },
     { label: 'Keyboard shortcuts', icon: 'keyboard', run: () => command('shortcuts') },
     { label: 'Compilers & runtimes', icon: 'code', run: () => command('tools') },
     { label: 'Open Meadow folder', icon: 'folder', run: () => command('app-folder') },
@@ -442,6 +443,14 @@ async function showHome() {
       tile('plus', 'violet', 'New bank', 'Start from the template and edit the files', 'new-bank'),
       tile('flask', 'amber', 'Sample bank', 'Try every question type', 'open-sample')
     ),
+    h('div', { class: 'card ai-make' },
+      h('div', { class: 'ai-make-body' },
+        h('div', { class: 'ai-make-ico' }, icon('download')),
+        h('div', { class: 'grow' },
+          h('b', null, 'Make a bank with AI'),
+          h('p', { class: 'muted small' }, 'Download the instructions file (.md), give it to ChatGPT or Claude with your notes or topic, and save its answer as a .json bank.')),
+        h('button', { class: 'btn btn-primary', onclick: downloadAiGuide }, icon('download'), 'Download AI instructions (.md)'),
+        h('button', { class: 'btn btn-outline', onclick: copyAiGuide }, icon('copy'), 'Copy'))),
     h('div', { class: 'card' },
       h('div', { class: 'card-header' }, h('span', { class: 'grow' }, 'Recent banks'), recent.length ? h('span', { class: 'muted small' }, `${recent.length}`) : null),
       recent.length
@@ -2490,3 +2499,6 @@ function themeImage(img) {
     probe.src = new URL(want, img.baseURI).href;
   } else img.src = want;
 }
+
+async function downloadAiGuide() { const p = await safely(() => meadow.saveAiGuide()); if (p) toast('Saved. Give this file to ChatGPT or Claude with your notes, and ask it to make a Meadow bank.'); }
+async function copyAiGuide() { const t = await safely(() => meadow.aiGuideText()); if (t) { await navigator.clipboard.writeText(t); toast('Copied. Paste it into ChatGPT or Claude, then add your notes or topic.'); } }
