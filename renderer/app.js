@@ -1048,8 +1048,9 @@ function buildText(q, draft) {
     if ((b.math || b.numeric) && !b.multiline) field.addEventListener('input', () => { if (autoSymbols(field)) field.dispatchEvent(new Event('input', { bubbles: true })); }); // pi, sqrt, cbrt -> π √ ∛ (and refresh the preview)
     field.addEventListener('input', saveDraftSoon);
     field.addEventListener('keydown', e => { if (e.key === 'Enter' && !b.multiline && !e.ctrlKey) { e.preventDefault(); doSubmit(q.mode === 'grade'); } });
-    const wrapField = h('span', { class: 'mf-wrap' }, field);
-    if ((b.math || b.numeric) && !b.multiline) mountMathField(field, () => doSubmit(q.mode === 'grade'));
+    const isMath = (b.math || b.numeric) && !b.multiline; // only number and formula boxes are math editors
+    const wrapField = isMath ? h('span', { class: 'mf-wrap' }, field) : field;
+    if (isMath) mountMathField(field, () => doSubmit(q.mode === 'grade'));
     return h('div', { class: 'blank' + (b.multiline ? ' multiline' : '') },
       b.label ? h('label', { class: 'blabel' }, md(b.label, q.baseUrl)) : null,
       wrapField,
