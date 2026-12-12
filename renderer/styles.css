@@ -1132,3 +1132,4 @@ mark.hl[class*=hl-] { background: var(--hl); }
 .ref-tab.active::before { content: ''; position: absolute; left: 3px; top: 8px; bottom: 8px; width: 3px; border-radius: 2px; background: var(--primary, #6b8afd); }
 .ref-title { font-weight: 600; }
 .ref-note { font-size: 12.5px; }
+.ref-content td, .ref-content th { vertical-align: middle; }
