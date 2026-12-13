@@ -1082,8 +1082,8 @@ function notesText(n) {
     .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
   const m = text.match(/what['’]s new[ \t]*\n([\s\S]*?)(?=\n\s*(download|full changelog|new contributors)\b|$)/i);
   if (!m) return null; // an older release page with only the download table: nothing useful to show
-  const lines = m[1].split('\n').map(l => l.replace(/^[\s*•-]+/, '').replace(/[*_`]/g, '').trim()).filter(Boolean).slice(0, 8);
-  return lines.length ? lines.map(l => `• ${l.length > 110 ? l.slice(0, 109) + '…' : l}`).join('\n') : null;
+  const lines = m[1].split('\n').map(l => l.replace(/^[\s*•-]+/, '').replace(/[*_`]/g, '').trim()).filter(Boolean); // every change, not just the first few: the dialog scrolls
+  return lines.length ? lines.map(l => `• ${l}`).join('\n') : null;
 }
 function setupUpdater() {
   const testFeed = !app.isPackaged && process.env.MEADOW_UPDATE_FEED; // for testing from the source folder

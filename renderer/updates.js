@@ -36,12 +36,19 @@ function renderUpdatePill(s) {
   }
 }
 
+// "What's new" as a scrolling list, so a big update shows every change
+function whatsNew(notes) {
+  const items = String(notes).split('\n').map(l => l.replace(/^[•\s-]+/, '').trim()).filter(Boolean);
+  return h('div', { class: 'whats-new' },
+    h('div', { class: 'wn-head' }, "What's new", h('span', { class: 'wn-count' }, `${items.length} change${items.length === 1 ? '' : 's'}`)),
+    h('ul', { class: 'wn-list' }, items.map(t => h('li', null, t))));
+}
+
 async function askDownloadUpdate(s) {
   const ok = await askConfirm({
     title: s.superseded ? `A newer update came out: Meadow ${s.version}` : `Update available: Meadow ${s.version}`, iconName: 'download', ok: 'Download', cancel: 'Not now',
     message: (s.superseded ? `Meadow ${s.superseded} was downloaded, but ${s.version} came out since then, so you'll get ${s.version} instead and only restart once. ` : '') + `You have version ${s.current}. Download the update now? It downloads in the background while you keep working, and Meadow won't restart until you say so.`,
-    detail: s.notes ? `What's new
-${s.notes}` : null
+    detail: s.notes ? whatsNew(s.notes) : null
   });
   if (!ok) { toast('OK. Click "Update available" in the top bar whenever you want it.'); return; }
   try { await meadow.updateDownload(); toast('Downloading in the background. Hover the bar in the top bar to see how far along it is.'); } catch (e) { toast(e.message, true); }

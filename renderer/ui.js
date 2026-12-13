@@ -225,7 +225,7 @@ function askConfirm({ title, message, detail, ok = 'OK', cancel = 'Cancel', dang
           h('div', { class: 'confirm-text' },
             h('h3', null, title),
             message ? h('p', null, message) : null,
-            detail ? h('p', { class: 'muted small', style: { whiteSpace: 'pre-line' } }, detail) : null,
+            detail ? (detail instanceof Node ? detail : h('p', { class: 'muted small', style: { whiteSpace: 'pre-line' } }, detail)) : null,
             extra || null)),
         h('div', { class: 'confirm-actions' }, cancelBtn, okBtn)));
     const finish = v => {
