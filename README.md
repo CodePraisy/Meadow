@@ -21,6 +21,8 @@ An offline app (Windows and Mac) for practising with your own question banks, in
 - **Shuffle** questions within a section, or the sections themselves (off by default; a new order for each attempt)
 - **Time per question** is saved with your progress, and **pace**: give questions a target time (or let a time limit share itself out) and Meadow shows whether you are ahead or behind
 - Scores, every submission with its test results, the correct answer and explanations
+- **Interactive graphs** in any prompt: 2D functions and parametric curves, 3D surfaces with Top / Front / Side slices and Play, vector fields (2D arrows, 3D arrows, optional hover readouts, line integral and flux setups), saved points that stay on their curve
+- **Audio clips** in prompts and passages (listening questions like AP Music Theory), with an optional play limit and 0.5×–2× speed
 - **Notes** (Markdown with math, PDF, images, code) on their own page or in a side panel next to a question
 - **Math answers** (Calc 3 ready): formulas, vectors and plane equations are checked by value, so any equivalent form counts. Live preview under the box, and a **Σ symbols panel** (Ctrl+M) with Greek, calculus and vector symbols
 - **Practice mode** (hints, answers, optional hidden scores, AI tutor) and **Test mode** (no help, graded only when you finish)

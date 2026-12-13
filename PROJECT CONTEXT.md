@@ -40,7 +40,7 @@ A record of the conversation that built Meadow, so work can pick up without the 
 - **Assessment overview:** total score and progress bar, a table grouped by section (Q#, title, type chip, topic, status/score badge, points), Start/Continue, Notes, optional timer, Reload from disk, Show in Explorer, Reset all progress. Banks with load errors show a red box naming the file and the error.
 - **Question page** (styled after PrairieLearn):
   - Blue header ("Question N · title", topic badge, points badge).
-  - The prompt in Markdown with KaTeX math, highlighted code blocks and images.
+  - The prompt in Markdown with KaTeX math, highlighted code blocks, images, audio clips (styled player, optional play limit and speed buttons) and ```` ```graph ```` blocks (renderer/graph.js: 2D/3D graphs, slices, vector fields, saved points).
   - Answer area, then a footer with **Save & Grade** (blue) and **Save only** (grey), or just **Save** for save-only questions, plus an attempt count.
   - Grey **Correct answer** card.
   - **Submitted answer N** cards: timestamp, score badge, Hide/Show, "Score: x/y (z%)", and Test Results as expandable rows (✓/✗ [pts/max] name, ms, message, output, and expected-vs-actual for output-comparison tests).
