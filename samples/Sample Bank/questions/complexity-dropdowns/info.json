@@ -1,5 +1,6 @@
 {
   "title": "Pick the running time",
+  "difficulty": "medium",
   "topic": "Complexity",
   "type": "dropdown",
   "points": 3,

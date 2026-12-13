@@ -95,7 +95,7 @@ function mountRefCard(slot) {
     const w = Math.min(p.w || 620, window.innerWidth - 40), ht = Math.min(p.h || 420, window.innerHeight - 80);
     card.style.width = `${w}px`; card.style.height = card.classList.contains('collapsed') ? '' : `${ht}px`;
     card.style.left = `${Math.max(8, Math.min(p.x ?? window.innerWidth - w - 40, window.innerWidth - 120))}px`;
-    card.style.top = `${Math.max(48, Math.min(p.y ?? 120, window.innerHeight - 50))}px`;
+    card.style.top = `${Math.max(topbarBottom() + 8, Math.min(p.y ?? 120, window.innerHeight - 50))}px`;
   }
   function setFloating(on) {
     saveRefPrefs({ floating: on });
@@ -121,7 +121,7 @@ function mountRefCard(slot) {
     const move = ev => {
       moved = true;
       card.style.left = `${Math.max(0, Math.min(ev.clientX - dx, window.innerWidth - 80))}px`;
-      card.style.top = `${Math.max(40, Math.min(ev.clientY - dy, window.innerHeight - 40))}px`;
+      card.style.top = `${Math.max(topbarBottom() + 8, Math.min(ev.clientY - dy, window.innerHeight - 40))}px`;
     };
     const up = () => {
       window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up);

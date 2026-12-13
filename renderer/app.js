@@ -648,6 +648,7 @@ function buildStartTest(b, n) {
     h('div', { class: 'gn-row', title: 'When a question runs out of time it locks, and your last saved answer is the one graded.' },
       h('span', null, 'Time per question:'), pqSel, pqMinWrap),
     strictNote);
+  fancySelect(navSel); fancySelect(pqSel); // Meadow's own dropdown instead of the system one
   syncPq();
   const start = h('button', { class: 'btn btn-primary' }, icon('play'), `Start attempt ${n}`);
   start.onclick = async () => {
@@ -859,13 +860,14 @@ async function showOverview() {
   const rows = [];
   let lastSection;
   for (const q of b.questions) {
-    if (q.section && q.section !== lastSection) { rows.push(h('tr', { class: 'section' }, h('td', { colspan: 7 }, q.section))); lastSection = q.section; }
+    if (q.section && q.section !== lastSection) { rows.push(h('tr', { class: 'section' }, h('td', { colspan: 8 }, q.section))); lastSection = q.section; }
     const typeLabel = q.type === 'code' ? (q.language || 'code') : q.type === 'mcq' ? 'choice' : q.type === 'drag' ? ({ list: 'order', parsons: 'order', match: 'match', buckets: 'groups' }[q.dragLayout] || 'drag') : q.dropdown ? 'dropdown' : q.math ? 'math' : 'text';
     rows.push(h('tr', { class: 'q-row' + (testNotStarted() ? ' disabled' : ''), onclick: () => showQuestion(q.id) },
       h('td', { class: 'num' }, `Q${q.index + 1}`),
       h('td', null, h('a', { href: '#', onclick: e => e.preventDefault() }, q.title), sums[q.id]?.flagged ? h('span', { class: 'flag-mark', title: 'Flagged for review' }, icon('flag', 14)) : null),
       h('td', null, h('span', { class: `type-chip ${q.type}` }, typeLabel), q.mode === 'save' ? h('span', { class: 'muted small' }, '  save only') : null),
       h('td', { class: 'muted small' }, q.topic || ''),
+      h('td', null, diffBadge(q.difficulty, { compact: true })),
       h('td', null, showSc ? statusCell(sums[q.id]) : statusCell(sums[q.id] && { ...sums[q.id], status: sums[q.id].status === 'graded' ? 'saved' : sums[q.id].status })),
       h('td', { class: 'right small nowrap ' + (paceOn() && q.paceMs && (sums[q.id]?.timeMs || 0) > paceTarget(q) ? 'pace-over' : 'muted'), title: paceOn() && q.paceMs ? paceTip(q) : null },
         sums[q.id]?.timeMs >= 1000 ? fmtSpent(sums[q.id].timeMs) : '—', paceOn() && q.paceMs ? h('span', { class: 'muted' }, ` / ${fmtSpent(paceTarget(q))}`) : null),
@@ -878,7 +880,7 @@ async function showOverview() {
     b.errors && b.errors.length ? h('div', { class: 'alert alert-danger' }, h('b', null, `${b.errors.length} question(s) could not be loaded:`), h('div', { class: 'errors' }, b.errors.join('\n'))) : null,
     h('div', { class: 'overview-head' },
       h('div', { class: 'grow' },
-        h('h1', null, b.title),
+        h('div', { class: 'bank-title-row' }, h('h1', null, b.title), diffBadge(b.difficulty, { what: 'Test' })),
         b.description ? md(b.description, null) : null,
         h('div', { class: 'muted small' }, `${b.questions.length} questions · ${answered} attempted`, b.shuffled ? ' · shuffled for this attempt' : '',
           ` · ${b.calculator === 'none' ? 'no calculator' : b.calculator === 'basic' ? 'four-function calculator' : 'scientific calculator'}`,
@@ -920,7 +922,7 @@ async function showOverview() {
     h('div', { class: 'card' },
       b.questions.length
         ? h('table', { class: 'qtable' },
-          h('thead', null, h('tr', null, h('th', null, ''), h('th', null, 'Question'), h('th', null, 'Type'), h('th', null, 'Topic'), h('th', null, 'Status'), h('th', { class: 'right', title: 'Time spent on each question' }, 'Time'), h('th', { class: 'right' }, 'Points'))),
+          h('thead', null, h('tr', null, h('th', null, ''), h('th', null, 'Question'), h('th', null, 'Type'), h('th', null, 'Topic'), h('th', null, 'Difficulty'), h('th', null, 'Status'), h('th', { class: 'right', title: 'Time spent on each question' }, 'Time'), h('th', { class: 'right' }, 'Points'))),
           h('tbody', null, rows))
         : h('div', { class: 'empty' }, 'This bank has no questions yet. Add folders under questions/ or list them in bank.json, then press F5.')
     )
@@ -1232,6 +1234,7 @@ async function showQuestion(qid) {
     h('div', { class: 'card-header primary' },
       h('span', null, `Question ${q.index + 1}`), h('span', { style: { opacity: .85, fontWeight: 400 } }, `· ${q.title}`),
       h('span', { class: 'grow' }),
+      diffBadge(q.difficulty),
       q.topic ? h('span', { class: 'badge', style: { background: 'rgba(255,255,255,.18)' } }, q.topic) : null,
       h('span', { class: 'badge', style: { background: 'rgba(255,255,255,.18)' } }, `${q.points} pt${q.points === 1 ? '' : 's'}`),
       h('button', { class: 'flag-btn', id: 'flagBtn', type: 'button', onclick: () => toggleFlag() })
@@ -1658,6 +1661,13 @@ async function doSubmit(wantGrade, quiet) {
 
 // "I don't know": a small, separate way to give up on a question. It is graded as 0 points
 // (in Test mode it is saved as the answer and scores 0 when the test is graded). What you typed is kept.
+// Difficulty markers: easy (green), medium (yellow), hard (red), very hard (purple), none (grey)
+const DIFF_LABEL = { easy: 'Easy', medium: 'Medium', hard: 'Hard', veryhard: 'Very Hard' };
+// No difficulty (unset or "none") shows nothing.
+function diffBadge(d, { compact = false, what = 'Question' } = {}) {
+  if (!DIFF_LABEL[d]) return null;
+  return h('span', { class: `diff diff-${d}${compact ? ' compact' : ''}`, title: `${what} difficulty: ${DIFF_LABEL[d]}` }, h('i', { class: 'diff-dot' }), DIFF_LABEL[d]);
+}
 function renderIdk(q, st) {
   const slot = $('#idkSlot');
   if (!slot) return;
@@ -1677,7 +1687,11 @@ async function doIdk() {
   if (submitting || state.view !== 'question') return;
   const q = state.qv.question;
   const st = state.qv.state;
+  // Practice: offer to show the answer straight away (on by default; the bank can turn this off)
+  const canShow = !st.locked && q.hasAnswer && q.reveal !== 'never' && q.idkShowsAnswer !== false && !st.revealed;
+  const showBox = canShow ? h('input', { type: 'checkbox', id: 'idkShow', checked: state.settings.idkShowAnswer !== false }) : null;
   const ok = await askConfirm({
+    extra: canShow ? h('label', { class: 'check idk-show' }, showBox, h('span', null, 'Show me the answer')) : null,
     title: 'Answer “I don’t know”?',
     message: st.locked
       ? 'This saves “I don’t know” as your answer to this question. It scores 0 points when the test is graded. You can still replace it by saving an answer before the test ends.'
@@ -1689,9 +1703,16 @@ async function doIdk() {
   try {
     await flushQTime();
     const qv = await safely(() => meadow.submit(state.bank.id, q.id, { idk: true }, !st.locked));
+    if (showBox) { state.settings.idkShowAnswer = showBox.checked; meadow.setSettings({ idkShowAnswer: showBox.checked }).catch(() => {}); }
+    let shown = false;
+    if (qv && showBox && showBox.checked && state.qid === q.id) {
+      const rv = await safely(() => meadow.reveal(state.bank.id, q.id, 'idk'));
+      if (rv) { Object.assign(qv, rv); shown = true; }
+    }
     if (qv && state.qid === q.id) {
       state.qv = qv;
       renderQuestionState();
+      if (shown) { setTimeout(() => (view.querySelector('.correct-answer, .answer-key, #answerSlot') || $('#subsSlot'))?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60); }
       toast(qv.state.locked ? 'Saved “I don’t know” (0 points)' : 'Marked “I don’t know”: 0 points');
       $('#subsSlot')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       const latest = qv.state.submissions[0];
@@ -2003,6 +2024,7 @@ function applyTheme() {
   const t = effectiveTheme();
   document.documentElement.dataset.theme = t;
   document.querySelectorAll('img[data-light]').forEach(themeImage);
+  if (window.refreshGraphThemes) refreshGraphThemes();
   $('#themeBtn').replaceChildren(icon(t === 'dark' ? 'sun' : 'moon'));
   $('#themeBtn').title = t === 'dark' ? 'Switch to light mode (Ctrl+Shift+L)' : 'Switch to dark mode (Ctrl+Shift+L)';
   loadMonaco().then(m => {

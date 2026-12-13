@@ -145,6 +145,23 @@ function menuEl(items, cls) {
   return m;
 }
 
+// ---------------------------------------------------------------- floating panels
+// Floating panels (Symbols, the floating Quick Reference) always stay below the top bar and inside the window.
+function topbarBottom() { const t = document.querySelector('.topbar'); return t ? t.getBoundingClientRect().bottom : 0; }
+function keepPanelInView(el, pos) {
+  if (!el || el.hidden || !el.isConnected) return;
+  const r = el.getBoundingClientRect();
+  const minTop = topbarBottom() + 8;
+  const top = Math.max(minTop, Math.min(pos ? pos.top : r.top, window.innerHeight - 46));
+  const left = Math.max(4, Math.min(pos ? pos.left : r.left, window.innerWidth - Math.min(r.width, 120)));
+  el.style.top = `${Math.round(top)}px`;
+  el.style.left = `${Math.round(left)}px`;
+  el.style.right = 'auto';
+  el.style.maxHeight = `${Math.round(window.innerHeight - top - 8)}px`;
+}
+function keepPanelsInView() { document.querySelectorAll('.sym-panel, .refcard.floating').forEach(el => keepPanelInView(el)); }
+window.addEventListener('resize', keepPanelsInView);
+
 // ---------------------------------------------------------------- select boxes
 // Replaces a <select> with a button + Meadow menu. The <select> stays (hidden) as the source of truth,
 // so existing code that reads .value or listens for 'change' keeps working. Call sel._fancy.sync()
@@ -186,7 +203,7 @@ function fancySelect(sel) {
 
 // ---------------------------------------------------------------- confirm pop-up
 // Resolves true (OK) or false (Cancel, Esc, click outside).
-function askConfirm({ title, message, detail, ok = 'OK', cancel = 'Cancel', danger = false, iconName }) {
+function askConfirm({ title, message, detail, ok = 'OK', cancel = 'Cancel', danger = false, iconName, extra }) {
   return new Promise(resolve => {
     closeMenus();
     let done = false;
@@ -200,7 +217,8 @@ function askConfirm({ title, message, detail, ok = 'OK', cancel = 'Cancel', dang
           h('div', { class: 'confirm-text' },
             h('h3', null, title),
             message ? h('p', null, message) : null,
-            detail ? h('p', { class: 'muted small', style: { whiteSpace: 'pre-line' } }, detail) : null)),
+            detail ? h('p', { class: 'muted small', style: { whiteSpace: 'pre-line' } }, detail) : null,
+            extra || null)),
         h('div', { class: 'confirm-actions' }, cancelBtn, okBtn)));
     const finish = v => {
       if (done) return;

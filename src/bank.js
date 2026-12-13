@@ -422,6 +422,17 @@ function loadPassage(info, dir) {
   return { text: String(text), title: info.passageTitle || null, lineNumbers: info.passageLineNumbers, baseDir: from };
 }
 
+// Difficulty: easy, medium, hard or "very hard" (also extreme, 1-4). Anything else = none.
+function normDifficulty(v) {
+  if (v === undefined || v === null || v === '') return null;
+  const s = String(v).toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (['none', 'na', 'notset', 'unset', '0', 'n'].includes(s)) return 'none'; // set on purpose: no badge
+  if (['easy', '1', 'e'].includes(s)) return 'easy';
+  if (['medium', 'med', 'moderate', 'normal', '2', 'm'].includes(s)) return 'medium';
+  if (['hard', 'difficult', '3', 'h'].includes(s)) return 'hard';
+  if (['veryhard', 'extreme', 'extremelyhard', 'expert', 'insane', '4', 'x', 'vh'].includes(s)) return 'veryhard';
+  return null;
+}
 function loadQuestion(entry, root, index, section, defaults = {}) {
   let info, dir = null, id;
   if (typeof entry === 'string') {
@@ -463,6 +474,9 @@ function loadQuestion(entry, root, index, section, defaults = {}) {
     explanation: info.explanation || info.feedback || '',
     hint: info.hint || '',
     reveal: info.reveal || 'button', // 'button' | 'after-submit' | 'after-correct' | 'never'
+    difficulty: normDifficulty(info.difficulty ?? info.level),
+    // "I don't know" offers to show the answer (on by default; the student can untick it)
+    idkShowsAnswer: (info.idkShowsAnswer ?? defaults.idkShowsAnswer) !== false,
     modeRaw: info.mode || info.grading || null
   };
   // Pace: how long this question should take. On the question, or a default from the section / bank.
@@ -536,7 +550,7 @@ function loadBank(p) {
   const sectionShuffle = [];
   if (Array.isArray(manifest.sections || manifest.zones)) {
     (manifest.sections || manifest.zones).forEach((s, si) => {
-      const defaults = { partialCredit: s.partialCredit ?? manifest.partialCredit, ...paceDefaults(s, manifest), calculator: s.calculator ?? s.calculatorMode, passage: loadPassage(s, root) };
+      const defaults = { idkShowsAnswer: s.idkShowsAnswer ?? manifest.idkShowsAnswer, partialCredit: s.partialCredit ?? manifest.partialCredit, ...paceDefaults(s, manifest), calculator: s.calculator ?? s.calculatorMode, passage: loadPassage(s, root) };
       sectionShuffle[si] = s.shuffle !== undefined ? isOn(s.shuffle) : shuffleAll;
       for (const e of asArray(s.questions)) entries.push({ entry: (e && e.id && !e.type && !e.prompt && Object.keys(e).length <= 2) ? e.id : e, section: s.title || s.name || null, sectionIndex: si, defaults });
     });
@@ -544,12 +558,12 @@ function loadBank(p) {
   if (Array.isArray(manifest.questions)) {
     const si = sectionShuffle.length;
     sectionShuffle[si] = shuffleAll;
-    for (const e of manifest.questions) entries.push({ entry: e, section: null, sectionIndex: si, defaults: { partialCredit: manifest.partialCredit, ...paceDefaults({}, manifest) } });
+    for (const e of manifest.questions) entries.push({ entry: e, section: null, sectionIndex: si, defaults: { idkShowsAnswer: manifest.idkShowsAnswer, partialCredit: manifest.partialCredit, ...paceDefaults({}, manifest) } });
   }
   if (!entries.length && isDir(path.join(root, 'questions'))) {
     for (const name of fs.readdirSync(path.join(root, 'questions')).sort(naturalSort)) {
       sectionShuffle[0] = shuffleAll;
-      if (isDir(path.join(root, 'questions', name))) entries.push({ entry: name, section: null, sectionIndex: 0, defaults: { partialCredit: manifest.partialCredit, ...paceDefaults({}, manifest) } });
+      if (isDir(path.join(root, 'questions', name))) entries.push({ entry: name, section: null, sectionIndex: 0, defaults: { idkShowsAnswer: manifest.idkShowsAnswer, partialCredit: manifest.partialCredit, ...paceDefaults({}, manifest) } });
     }
   }
 
@@ -595,6 +609,7 @@ function loadBank(p) {
     root,
     title: manifest.title || path.basename(p, path.extname(p)),
     description: manifest.description || '',
+    difficulty: normDifficulty(manifest.difficulty ?? manifest.level),
     timeLimitMinutes: manifest.timeLimitMinutes ? Number(manifest.timeLimitMinutes) : null,
     notesDirs,
     // Built-in cheat sheets: "all" (default), "none", or a list of names ("Java DSA", "Multivariable")
@@ -654,7 +669,7 @@ function paceDefaults(section, manifest) {
 // The data the renderer is allowed to see (no answer keys / hidden tests).
 function publicQuestion(q) {
   const base = {
-    id: q.id, index: q.index, section: q.section, title: q.title, topic: q.topic, tags: q.tags,
+    id: q.id, index: q.index, section: q.section, title: q.title, topic: q.topic, tags: q.tags, difficulty: q.difficulty, idkShowsAnswer: q.idkShowsAnswer,
     type: q.type, prompt: q.prompt, baseUrl: pathToFileURL(q.baseDir + path.sep).href,
     passage: q.passage || null, passageTitle: q.passageTitle || null, passageLineNumbers: !!q.passageLineNumbers,
     passageBaseUrl: q.passage ? pathToFileURL((q.passageBaseDir || q.baseDir) + path.sep).href : null,

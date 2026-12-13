@@ -1,5 +1,6 @@
 {
   "title": "Free response: designing a method",
+  "difficulty": "hard",
   "type": "frq",
   "prompt": "A class `GradeBook` stores student scores in an `ArrayList<Integer> scores`. Answer each part. Write complete Java where asked.",
   "parts": [

@@ -1,5 +1,6 @@
 {
   "title": "FizzBuzz (input/output tests)",
+  "difficulty": "easy",
   "topic": "Basics",
   "type": "code",
   "language": "java",

@@ -55,6 +55,8 @@ To try things out, choose **Open bank › Open sample bank**. Every question typ
 
 Both can hold every question type, so you can switch later. **New bank from template** makes a folder bank for you, copied from the sample.
 
+**Which should I use?** A **smaller bank with no pictures** works best as **one `.json` file**: easy to write, easy to send. For a **larger bank**, or one with **images** or multi-file coding questions, use a **folder** and share it as a **`.zip`** (section 15). Interactive graphs (section 4) are drawn by Meadow, not image files, so a bank full of graphs can still be one `.json`.
+
 ## 3. Your first bank in 5 minutes (single file)
 
 1. Make a new text file called `Week 3 Quiz.json` (in Notepad, choose *Save as type: All files*, or use VS Code).
@@ -63,6 +65,7 @@ Both can hold every question type, so you can switch later. **New bank from temp
 ```json
 {
   "title": "Week 3 Quiz",
+  "difficulty": "medium",
   "timeLimitMinutes": 20,
   "allowPause": false,
   "allowExtend": false,
@@ -70,7 +73,8 @@ Both can hold every question type, so you can switch later. **New bank from temp
   "questions": [
     {
       "id": "q1",
-      "title": "Stack order",
+      "title": "Stack Order",
+      "difficulty": "easy",
       "type": "mcq",
       "prompt": "A stack returns items in which order?",
       "choices": [
@@ -105,7 +109,7 @@ Both can hold every question type, so you can switch later. **New bank from temp
 }
 ```
 
-That is four kinds of question: multiple choice, a type-in number, a dropdown and a click-and-drag ordering. `"timeLimitMinutes": 20` suggests a 20-minute limit in Test mode, and `"allowPause": false` (the default) means the test clock keeps running once started; set it to `true` to let students pause. `"allowExtend": false` (the default) leaves **Allow extra time** unticked when a test starts. `"calculator": "advanced"` (the default) gives students the scientific calculator; use `"basic"` for a four-function one or `"none"` for no calculator. `"minutes": 2` on the last question is its **pace** target. All of these are explained in section 16.
+`"difficulty"` puts a coloured badge on the test and on each question (see *Difficulty* below). That is four kinds of question: multiple choice, a type-in number, a dropdown and a click-and-drag ordering. `"timeLimitMinutes": 20` suggests a 20-minute limit in Test mode, and `"allowPause": false` (the default) means the test clock keeps running once started; set it to `true` to let students pause. `"allowExtend": false` (the default) leaves **Allow extra time** unticked when a test starts. `"calculator": "advanced"` (the default) gives students the scientific calculator; use `"basic"` for a four-function one or `"none"` for no calculator. `"minutes": 2` on the last question is its **pace** target. All of these are explained in section 16.
 
 3. In Meadow: **Open bank › Open bank file**, then pick the file.
 4. Edit the file, save it, and press **F5** in Meadow to reload. Your answers are kept.
@@ -143,6 +147,29 @@ The order is picked once per **attempt**: it stays the same while you work (and 
 
 This is different from `"shuffle": true` on a multiple-choice question, which shuffles its **choices** (section 6).
 
+### Difficulty
+
+There are two difficulties, and you should set both on purpose:
+
+- **Question difficulty**: `"difficulty"` on each question. It shows as a badge on the question's header and in the question list.
+- **Test difficulty**: `"difficulty"` at the top of the bank, for the test as a whole. It shows next to the test's title.
+
+Students use them to choose what to practise and to know what they're in for, so give every question one:
+
+| `"difficulty"` | Badge |
+|---|---|
+| `"easy"` | green **Easy** |
+| `"medium"` | yellow **Medium** |
+| `"hard"` | red **Hard** |
+| `"very hard"` | purple **Very Hard** |
+| `"none"` | no badge |
+
+```json
+{ "id": "q7", "title": "Flux Through a Sphere", "difficulty": "hard", "type": "text", ... }
+```
+
+Leaving it out also shows no badge, but **always choose one explicitly**, even if it's `"none"` (for something like a survey question where difficulty doesn't apply). That way you know every question was thought about.
+
 ## 4. Writing prompts: Markdown, code and math
 
 Prompts, choices, labels, hints and explanations are all **Markdown**:
@@ -166,7 +193,38 @@ int x = 5;   // fenced code blocks get syntax highlighting
 
 **Math** uses LaTeX: `$O(n \log n)$` inline, `$$\sum_{i=1}^{n} i$$` on its own line.
 
+### Make questions look good
+
+A well-styled question is quicker to read and harder to misread:
+
+- **Specific titles in Title Case:** *Flux Through a Sphere of Radius 2*, not *Question 10* or *Flux*. The title shows in the header and the question list.
+- **Bold what's being asked** and the conditions that matter: "oriented with a **positive** $z$-component", "give the **exact** value".
+- **Every formula in LaTeX**, even short ones: `$\vec F = \langle x, y, z \rangle$` instead of `F = <x,y,z>`.
+- **Lists or a small table for the given information**, short paragraphs instead of one long one, and a graph or picture when it helps.
+
 **Long prompts:** in a folder bank, put the prompt in a `question.md` file next to `info.json` instead of the `"prompt"` field. You can write it in any Markdown editor, and there's no `\n` or `\\` escaping to worry about.
+
+### Interactive graphs
+
+Meadow can draw a graph you can hover, click and (in 3D) turn and zoom, in either theme, with no image file. Put a `graph` code block in a prompt, explanation, hint or note:
+
+````markdown
+```graph
+{
+  "title": "Where Do They Cross?",
+  "functions": ["x^2", "2*x"],
+  "x": [-1, 3], "y": [-1, 6]
+}
+```
+````
+
+- **2D**: `"functions"` for $y = f(x)$, `"curves"` for parametric curves `{ "x": "cos(t)", "y": "sin(t)", "t": [0, 6.28] }`, `"points"` for marked points `{ "x": 1, "y": 2, "label": "A" }`.
+- **3D**: `"surfaces"` for $z = f(x, y)$ (`{ "z": "x^2 - y^2" }`), or curves and points with a `z`. Students drag to turn it and scroll (or use **+** / **−**) to zoom; x, y and z axes are drawn through the origin.
+- **The window:** `"x": [-1, 3]` and `"y": [-1, 6]` choose what's visible. Pick the part that matters. 2D graphs stay put unless you add `"interactive": true`, which lets students drag and zoom (most questions don't need it).
+- **Reading points:** hovering shows a point's coordinates and snaps to where two graphs cross or a graph crosses an axis. Near a whole number, a half, a quarter or another common fraction (and π/6, π/4…), it settles lightly on that exact value and shows it as a fraction, like $(1/2, 1/4)$; everywhere else it moves freely. Clicking saves the point; students can **name** it, **recolour** it and remove it, and saved points are kept for next time. Turn saving off with `"savePoints": false` when it would make the question too easy.
+- **Hiding the formulas:** `"showEquations": false` labels the graphs *Curve 1*, *Curve 2*… instead of showing their equations, for "which graph is which?" questions. Give your own names with `"label"`.
+- Formulas use the same syntax as math answers (`x^2`, `sqrt(x)`, `sin(x)`, `e^x`, `pi`). Other options: `"title"`, axis names `"xLabel"` / `"yLabel"` (like `"n"` and `"T(n)"`), `"color"` on any line, `"equalAxes": true`, `"height"`.
+- **In a JSON prompt**, write the line breaks as `\n` and the quotes as `\"`: `"prompt": "Where do they cross?\n\n```graph\n{ \"functions\": [\"x^2\", \"2*x\"] }\n```"`. In a folder bank's `question.md` you can write it exactly as shown above.
 
 ## 5. Adding images
 
@@ -809,6 +867,8 @@ Notes in Markdown can include images (`![](diagram.png)`, relative to the note) 
 
 ## 15. Sharing a bank, and making one with AI
 
+**One file or a zip?** A smaller bank with no pictures is easiest as a single `.json` file. A bigger bank, or anything with images or multi-file coding questions, is best as a zipped folder.
+
 **To share:** zip the bank folder (or the `.json` file together with its images and `notes/` folder) and send the `.zip`. The other person opens it directly with **Open bank › Open bank file** and picks the `.zip`: no unzipping needed. Meadow unpacks it into its own folder and finds the bank inside, even in a subfolder. Opening an updated zip with the same name replaces the old copy and keeps your progress. Progress is stored on each computer separately, in `%APPDATA%\Meadow`.
 
 **To have an AI write a bank:** open **☰ menu › Download AI instructions (.md)** (saves the file) or **Copy AI instructions** (puts it on your clipboard), so you never have to find the file on GitHub. Give it to the AI, attach your notes or an old exam if you have them, and ask, for example:
@@ -915,7 +975,7 @@ Every bank's overview page has a **Mode** switch:
 - **Typing math**: number and formula boxes are real math editors. Type `sqrt` and you get a proper √ with the bar over what you type next; `cbrt` gives a cube root; `pi` becomes π; `/` makes a stacked fraction and `^` a superscript. To change which root it is, **click the small number on the root** (the 3 in ∛), which selects it, and type a new one. On a square root, **click the √ sign**: a 2 appears selected, so typing 3 makes it a cube root. Arrow keys move in and out of fractions, powers and roots.
 - **Convert to fraction**: when a number or formula box holds a decimal that is a fraction, a small **a/b Convert to fraction** chip appears under it (`0.75 → 3/4`, `11.733333 → 176/15`, `0.5x + 0.333 → (1/2)x + 1/3`). Click it to swap the decimals for exact fractions; Ctrl+Z puts them back. Repeating decimals need a few repeats typed (`0.333`, `0.1666`), so `3.1416` is never turned into a fraction. In the calculator, **a/b** does the same for results.
 - **Flag for review**: not sure about an answer? Click **Flag for review** on the question's blue header (or press **Alt+F**). Flagged questions get a flag in the question list, a **Review flagged (N)** button on the overview, and a *N flagged · Next flagged* box beside each question (**Alt+Shift+F** jumps to the next one). If you click **Finish test** with questions still flagged, Meadow lists them and offers **Review flagged** first. Flags are only reminders: they never change your score, and each attempt has its own.
-- **I don't know**: under the answer of every auto-graded question there is a small **I don't know** button, kept apart from the answer choices. Use it when you would rather give up than guess: in Practice it is graded straight away as **0 points** (and uses a graded attempt); in Test mode it is saved as your answer and scores 0 when the test is graded, unless you save a real answer afterwards. Whatever you had typed or picked stays in the answer box. The tutor can still explain the question, and exports show *I don't know*.
+- **I don't know**: under the answer of every auto-graded question there is a small **I don't know** button, kept apart from the answer choices. Use it when you would rather give up than guess: in Practice it is graded straight away as **0 points** (and uses a graded attempt); in Test mode it is saved as your answer and scores 0 when the test is graded, unless you save a real answer afterwards. Whatever you had typed or picked stays in the answer box. The tutor can still explain the question, and exports show *I don't know*. In Practice, the I don't know box has a **Show me the answer** tick (on by default) that shows the correct answer straight away; untick it to keep trying. To stop a question, section or whole bank from offering this, add `"idkShowsAnswer": false`. Answers are never shown during a test.
 - **Coding questions**: the editor follows the light/dark theme, has **A−/A+** for the code size, and a handle under each file to make it taller or shorter (double-click it to fit the code again). **Run** (Ctrl+') shows the program's output with an exit-code / time chip; **Input** opens a box for what the program reads from stdin.
 
 **AI tutor:** click the **Settings** button in the top bar (the sliders icon, or Ctrl+,), paste an OpenAI API key and click **Save key** (see *ChatGPT tutor: getting an API key* in `README.md`). Under each graded submission, click **Explain my mistake**. You get a short, bullet-point explanation of why your answer is wrong and why the right answer is right, and you can ask follow-up questions. The key is encrypted and never shown again.

@@ -32,7 +32,7 @@ contextBridge.exposeInMainWorld('meadow', {
   extendTest: (b, min, unlock) => call('test:extend', b, min, !!unlock),
   flagQuestion: (b, q, on) => call('question:flag', b, q, !!on),
   run: (b, q, files, stdin) => call('question:run', b, q, files, stdin),
-  reveal: (b, q) => call('question:reveal', b, q),
+  reveal: (b, q, why) => call('question:reveal', b, q, why),
   newVariant: (b, q) => call('question:newVariant', b, q),
   resetQuestion: (b, q) => call('question:reset', b, q),
 

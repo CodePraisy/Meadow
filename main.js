@@ -367,13 +367,13 @@ function calculatorFor(bank) {
 const CHEATSHEETS = path.join(__dirname, 'cheatsheets');
 function publicBank(bank) {
   return {
-    id: bank.id, path: bank.path, root: bank.root, title: bank.title, description: bank.description,
+    id: bank.id, path: bank.path, root: bank.root, title: bank.title, description: bank.description, difficulty: bank.difficulty,
     timeLimitMinutes: bank.timeLimitMinutes, errors: bank.errors, allowPause: !!bank.allowPause, allowExtend: !!bank.allowExtend, calculator: calculatorFor(bank),
     isSample: path.resolve(bank.path) === path.resolve(SAMPLE_BANK),
     referenceSheet: bank.referenceSheet && typeof bank.referenceSheet === 'object' ? String(bank.referenceSheet.title || bank.referenceSheet.name || 'Reference sheet') : bank.referenceSheet, referenceInTest: bank.referenceInTest,
     shuffled: orderedQuestions(bank.id) !== bank.questions,
     questions: orderedQuestions(bank.id).map((q, i) => ({
-      id: q.id, index: i, title: q.title, topic: q.topic, type: q.type, points: q.points,
+      id: q.id, index: i, title: q.title, topic: q.topic, type: q.type, points: q.points, difficulty: q.difficulty,
       mode: q.mode, section: q.section, language: q.code ? q.code.language : null, math: !!(q.text && q.text.blanks.some(b => b.math || b.numeric)), dropdown: !!(q.text && q.text.blanks.every(b => b.choices)), dragLayout: q.drag ? q.drag.layout : null, paceMs: q.paceMs || null
     })),
     summary: summarize(bank),
@@ -718,8 +718,9 @@ handle('question:run', async (bankId, qid, files, stdin) => {
   return runner.runProgram(q, Object.fromEntries(files.map(f => [f.name, f.content])), stdin);
 });
 
-handle('question:reveal', (bankId, qid) => {
+handle('question:reveal', (bankId, qid, why) => {
   if (testLocked(bankId)) throw new Error('Answers are hidden during a test.');
+  if (why === 'idk') { const q = getBank(bankId).questions.find(x => x.id === qid); if (!q || q.reveal === 'never' || q.idkShowsAnswer === false) throw new Error('This question does not show its answer.'); }
   const k = pkey(bankId);
   const qp = store.questionProgress(k, qid);
   qp.revealed = true;

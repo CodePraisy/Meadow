@@ -160,7 +160,7 @@ h1, h2, h3 { letter-spacing: -.01em; }
 /* ---------- top bar (also the window's title bar) ---------- */
 .topbar {
   background: var(--topbar); color: var(--topbar-text); display: flex; align-items: center; gap: 4px;
-  padding: 0 8px 0 12px; height: 48px; flex: 0 0 auto; position: relative; z-index: 20;
+  padding: 0 8px 0 12px; height: 48px; flex: 0 0 auto; position: relative; z-index: 90; /* above floating panels (60), below pop-ups */
   /* leave room for Windows' minimise / maximise / close buttons */
   padding-right: max(146px, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 8px));
   -webkit-app-region: drag; user-select: none;
@@ -1160,3 +1160,81 @@ math-field.mf-input::part(virtual-keyboard-toggle), math-field.mf-input::part(me
 math-field.mf-input[readonly] { opacity: .75; }
 .blank .mf-wrap ~ .math-preview .root-chip { display: none; }
 .blank:has(math-field.mf-input) .math-preview:not(.err) { display: none; } /* the math box already shows the formula; keep only problems */
+/* Difficulty markers */
+.diff { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 20px; white-space: nowrap; border: 1px solid transparent; }
+.diff-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; }
+.diff.compact { padding: 0 8px; font-size: 11.5px; line-height: 18px; }
+.diff-easy    { color: #fff; background: rgba(22,163,74,.82); border-color: rgba(21,128,61,.5); }
+.diff-medium  { color: #422006; background: rgba(250,204,21,.85); border-color: rgba(202,138,4,.5); }
+.diff-hard    { color: #fff; background: rgba(220,38,38,.82); border-color: rgba(185,28,28,.5); }
+.diff-veryhard { color: #fff; background: rgba(147,51,234,.82); border-color: rgba(126,34,206,.5); }
+.diff-none    { color: #64748b; background: #f1f5f9; border-color: #e2e8f0; font-weight: 500; }
+[data-theme="dark"] .diff-easy    { color: #86efac; background: rgba(34,197,94,.14);  border-color: rgba(34,197,94,.35); }
+[data-theme="dark"] .diff-medium  { color: #fde047; background: rgba(234,179,8,.14);  border-color: rgba(234,179,8,.35); }
+[data-theme="dark"] .diff-hard    { color: #fca5a5; background: rgba(239,68,68,.14);  border-color: rgba(239,68,68,.35); }
+[data-theme="dark"] .diff-veryhard { color: #d8b4fe; background: rgba(168,85,247,.16); border-color: rgba(168,85,247,.4); }
+[data-theme="dark"] .diff-none    { color: #94a3b8; background: rgba(148,163,184,.1); border-color: rgba(148,163,184,.25); }
+.bank-title-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.bank-title-row h1 { margin-bottom: 0; }
+.gn-row .fselect { min-width: 0; max-width: 100%; height: 36px; font-size: 14px; }
+.gn-row .fselect .fs-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fselect .fs-label { min-width: 0; }
+.fselect .ico { flex: none; opacity: .7; transition: transform .15s; }
+/* Interactive graphs (```graph blocks) */
+.graph-box { margin: 14px 0; border: 1px solid var(--border); border-radius: var(--radius-lg, 12px); background: var(--card); box-shadow: var(--shadow-sm); max-width: 780px; overflow: hidden; }
+.graph-head { display: flex; align-items: center; gap: 8px; min-height: 42px; padding: 4px 6px 4px 16px; border-bottom: 1px solid var(--border); background: var(--surface-2, transparent); }
+.graph-title { flex: 1; min-width: 0; font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.graph-tools { display: flex; gap: 2px; flex: none; }
+.graph-btn { width: 32px; height: 32px; border-radius: 8px; color: var(--muted); }
+.graph-btn:hover { color: var(--text); background: var(--primary-soft, rgba(107,138,253,.12)); }
+.graph-btn[hidden] { display: none; }
+.graph-stage { position: relative; }
+.graph-plot { width: 100%; cursor: default; }
+.graph-plot .nsewdrag { cursor: default !important; }
+.graph-box .gl-container, .graph-box .gl-container canvas { cursor: grab; }
+.graph-box .gl-container:active canvas { cursor: grabbing; }
+.graph-tip {
+  position: absolute; z-index: 5; pointer-events: none; min-width: 120px; max-width: 280px; padding: 8px 11px; border-radius: 10px;
+  background: var(--card); color: var(--text); border: 1px solid var(--border-strong, var(--border)); box-shadow: var(--shadow-lg); font-size: 12.5px; line-height: 1.45;
+}
+.graph-tip[hidden] { display: none; }
+.graph-tip .gt-name { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.graph-tip .gt-name i, .graph-chip i { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.graph-tip .gt-xy { font: 600 14px/1.4 ui-monospace, 'Cascadia Mono', Consolas, monospace; margin-top: 2px; }
+.graph-tip .gt-t { color: var(--muted); font: 12px ui-monospace, Consolas, monospace; }
+.graph-foot { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; padding: 8px 12px 10px; border-top: 1px solid var(--border); }
+.graph-legend { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 auto; min-width: 0; }
+.graph-chip { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: var(--text); font-size: 12.5px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.graph-chip:hover { border-color: var(--border-strong, var(--muted)); }
+.graph-chip.off { opacity: .45; text-decoration: line-through; }
+.graph-hint { font-size: 12px; color: var(--muted); margin-left: auto; }
+.graph-error { padding: 12px 14px; color: var(--danger-text, #b91c1c); font-size: 13px; }
+.graph-box { margin-left: auto; margin-right: auto; }
+/* 2D crosshair on the hovered point */
+.gx-v, .gx-h { position: absolute; pointer-events: none; z-index: 3; }
+.gx-v { width: 0; border-left: 1px dashed var(--muted); opacity: .55; }
+.gx-h { height: 0; border-top: 1px dashed var(--muted); opacity: .55; }
+.gx-dot { position: absolute; z-index: 4; pointer-events: none; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; border: 3px solid; background: var(--card); box-shadow: 0 0 0 3px color-mix(in srgb, var(--card) 70%, transparent); }
+.gx-v[hidden], .gx-h[hidden], .gx-dot[hidden] { display: none; }
+/* saved points */
+.graph-pins { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 12px 10px; border-top: 1px solid var(--border); }
+.graph-pins[hidden] { display: none; }
+.gp-title { font-size: 12px; font-weight: 600; color: var(--muted); margin-right: 2px; }
+.gp-item { display: inline-flex; align-items: center; gap: 6px; padding: 2px 4px 2px 6px; border: 1px solid var(--border); border-radius: 999px; background: var(--card); max-width: 100%; }
+.gp-sw-wrap { position: relative; display: inline-flex; }
+.gp-swatch { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--card); box-shadow: 0 0 0 1px var(--border-strong, var(--border)); cursor: pointer; padding: 0; }
+.gp-palette { position: absolute; z-index: 20; left: -6px; bottom: calc(100% + 8px); display: grid; grid-template-columns: repeat(4, 22px); gap: 6px; padding: 8px; border-radius: 10px; background: var(--card); border: 1px solid var(--border); box-shadow: var(--shadow-lg); }
+.gp-palette[hidden] { display: none; }
+.gp-color { width: 22px; height: 22px; border-radius: 6px; border: 2px solid transparent; cursor: pointer; padding: 0; }
+.gp-color.on, .gp-color:hover { border-color: var(--text); }
+.gp-name { border: 0; background: transparent; color: var(--text); font-family: inherit; font-weight: 600; font-size: 12.5px; padding: 2px 2px; border-radius: 4px; min-width: 0; max-width: 140px; }
+.gp-name:focus { outline: none; background: var(--primary-soft, rgba(107,138,253,.12)); }
+.gp-xy { font: 12px ui-monospace, Consolas, monospace; color: var(--muted); white-space: nowrap; }
+.gp-del { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
+.gp-del:hover { background: var(--danger-soft, rgba(239,68,68,.12)); color: var(--danger-text, #ef4444); }
+.graph-tip.snapped { border-color: var(--text); }
+
+/* light mode: solid badges so they read on the blue question header and on white */
+.diff .diff-dot { background: currentColor; opacity: .9; }
+[data-theme="dark"] .diff .diff-dot { opacity: 1; }
+.graph-ylabel { position: absolute; transform: translateX(-50%); font-size: 13px; color: var(--muted); pointer-events: none; white-space: nowrap; }

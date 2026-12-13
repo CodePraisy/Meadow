@@ -1,5 +1,6 @@
 {
   "title": "Reverse the words",
+  "difficulty": "medium",
   "topic": "Strings",
   "type": "code",
   "language": "python",

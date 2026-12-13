@@ -1,5 +1,6 @@
 {
   "title": "K largest values",
+  "difficulty": "very hard",
   "topic": "Priority Queues",
   "type": "code",
   "language": "java",

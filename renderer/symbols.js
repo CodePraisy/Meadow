@@ -83,9 +83,7 @@ function buildSymbolsPanel() {
     const r = panel.getBoundingClientRect();
     const dx = e.clientX - r.left, dy = e.clientY - r.top;
     const move = ev => {
-      panel.style.left = Math.max(0, Math.min(window.innerWidth - 80, ev.clientX - dx)) + 'px';
-      panel.style.top = Math.max(0, Math.min(window.innerHeight - 40, ev.clientY - dy)) + 'px';
-      panel.style.right = 'auto';
+      keepPanelInView(panel, { left: ev.clientX - dx, top: ev.clientY - dy });
     };
     const up = () => { document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); };
     document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
@@ -98,6 +96,7 @@ function toggleSymbols(force) {
   const show = typeof force === 'boolean' ? force : !(symbolsPanel && !symbolsPanel.hidden);
   if (show && !symbolsPanel) { symbolsPanel = buildSymbolsPanel(); document.body.append(symbolsPanel); }
   if (symbolsPanel) symbolsPanel.hidden = !show;
+  if (show) keepPanelInView(symbolsPanel);
   const btn = document.getElementById('symbolsBtn');
   if (btn) btn.classList.toggle('active', show);
 }

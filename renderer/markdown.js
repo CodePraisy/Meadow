@@ -48,6 +48,7 @@
       const m = /language-([\w+#-]+)/.exec(c.className || '');
       c.parentElement.dataset.lang = m ? m[1] : '';
     });
+    if (window.mountGraphs) window.mountGraphs(root); // ```graph blocks become interactive graphs
     const wrap = document.createElement('div');
     wrap.className = 'markdown';
     wrap.appendChild(root);

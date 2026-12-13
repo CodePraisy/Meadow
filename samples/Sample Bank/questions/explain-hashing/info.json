@@ -1,5 +1,6 @@
 {
   "title": "Explain hash collisions",
+  "difficulty": "medium",
   "topic": "Hashing",
   "type": "essay",
   "mode": "save",

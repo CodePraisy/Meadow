@@ -1,0 +1,14 @@
+{
+  "title": "Which Curve Grows Fastest?",
+  "difficulty": "easy",
+  "type": "mcq",
+  "points": 1,
+  "topic": "Big-O",
+  "shuffle": true,
+  "choices": [
+    { "text": "Curve 1", "feedback": "Curve 1 is $n$: it grows in a straight line." },
+    { "text": "Curve 2", "feedback": "Curve 2 is $n \\log_2 n$: faster than $n$, slower than $n^2$." },
+    { "text": "Curve 3", "correct": true, "feedback": "Curve 3 is $n^2$. Hover near $n = 4$ to see where it passes the others." }
+  ],
+  "explanation": "For large $n$: $n < n \\log_2 n < n^2$. The graph hides the formulas (`\"showEquations\": false`) so the picture alone has to answer the question."
+}

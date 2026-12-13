@@ -6,14 +6,15 @@
 
 **You (the AI) are writing a practice test for Meadow**, an offline app that works like PrairieLearn: it shows questions, grades answers and keeps scores. Follow these rules:
 
-1. **Output one JSON file** (a *single-file bank*) unless the user asks for a folder bank. Give it in one code block, then tell the user to save it as `Something.json` and open it with **Open bank › Open bank file**.
+1. **Pick the file type by size.** A smaller bank with **no pictures**: output **one JSON file** (a *single-file bank*) in one code block, and tell the user to save it as `Something.json` and open it with **Open bank › Open bank file**. A **large** bank, or one with **images** or multi-file coding questions: make a **folder bank** and deliver it as a **.zip** (Meadow opens .zip banks directly). If you can create files, build the zip yourself; if not, give each file with its path and tell the user to put them in one folder and zip it. Interactive graphs (*Interactive graphs*) need no image files, so a graph-heavy bank can still be one JSON file.
 2. The JSON must be **valid**: double quotes, no comments, no trailing commas. **Double every backslash** in LaTeX (`"$\\frac{1}{2}$"`), because `\n`, `\t`, `\f`, `\b`, `\r`, `\u` are JSON escapes.
-3. Give every question a unique, short, kebab-case `id`, plus `title`, `points`, `topic` and an `explanation` that teaches the idea, not just the answer.
+3. Give every question a unique, short, kebab-case `id`, plus `title`, `points`, `topic`, a **`difficulty`** (`easy`, `medium`, `hard`, `very hard`, or `none` only if it truly doesn't apply) and an `explanation` that teaches the idea, not just the answer. Always set `difficulty`: students use it to pick what to practise and to judge a test. Set the bank's `difficulty` too (the test as a whole).
 4. Use the question type that fits the skill (sections 3–7): `mcq` / `checkbox`, `text` (numbers with `numeric`, formulas with `"math": true`), `dropdown`, `drag`, `code`, `essay`, `frq`, and add a `passage` for reading questions.
 5. Make answers **auto-gradable** wherever possible, and check every answer key twice: a wrong key is the worst mistake you can make. For coding questions, make sure the `solution` passes every test.
 6. Group questions into `sections` (e.g. *Part A: no calculator*) when the user's material has parts. Set `timeLimitMinutes` if the user mentions a time limit.
 7. **Decide on a reference sheet** (see *Reference sheets*): a built-in one if it fits the course, a custom one if the course has its own formula/API sheet (write it inline in the JSON), or none for closed-book tests. Set `referenceInTest` to match the real exam.
-8. Don't invent features that aren't listed here. If the user asks for something Meadow can't do, say so and use the closest option.
+8. **Make every question look good and read clearly.** The `title` is specific and in Title Case: *Flux Through a Sphere of Radius 2*, not *Question 10* or *Flux*. In the `prompt`, use Markdown and LaTeX on purpose: put **every** formula, variable and number with units in `$…$`; **bold** the thing being asked and key conditions (*positive* orientation, *exact* value); put given data in a bullet list or a small table; use code blocks for code; break long setups into short paragraphs. Add an interactive graph or an image when a picture helps (curves, surfaces, regions, data), and style choices and explanations the same way. A plain one-line prompt is only fine for a genuinely one-line question.
+9. Don't invent features that aren't listed here. If the user asks for something Meadow can't do, say so and use the closest option.
 
 The rest of this file is the complete format.
 
@@ -25,6 +26,7 @@ The rest of this file is the complete format.
 {
   "title": "Practice Test 1",
   "description": "Shown on the overview page (Markdown).",
+  "difficulty": "medium",
   "timeLimitMinutes": 75,
   "allowPause": false,
   "allowExtend": false,
@@ -37,6 +39,8 @@ The rest of this file is the complete format.
 ```
 
 - Use `"questions": [ … ]` instead of `sections` if you don't want parts.
+- `difficulty` (**test difficulty**): how hard the test is overall: `"easy"` (green), `"medium"` (yellow), `"hard"` (red), `"very hard"` (purple) or `"none"` (no badge). Shown next to the bank's title. Always set it explicitly.
+- `idkShowsAnswer` (default `true`): when a student presses **I don't know** in Practice, Meadow offers to show the answer (a ticked *Show me the answer* box). Set `false` on the bank, a section or a question to turn that off. It never shows answers during a test.
 - In a **folder bank**, a question entry can be just its folder name — `"questions": ["heap-mcq", "k-largest"]` — and Meadow reads `questions/heap-mcq/info.json`. If `bank.json` lists no questions, every folder under `questions/` is loaded in name order.
 - `timeLimitMinutes` (optional) is the suggested time limit when you start a Test attempt (you can change it each time) and the default for the Practice study timer.
 - `notes` (optional, folder banks): a folder or list of folders of notes. Defaults to `notes/`.
@@ -74,6 +78,8 @@ A reference sheet is what students get on the real exam: an API list or a formul
 | `prompt` | The question, in **Markdown** with LaTeX math (`$x^2$`, `$$\sum_i i$$`). In a folder you can put it in `question.md` instead. |
 | `points` | Points the question is worth (default 1; coding default 10) |
 | `topic` | Short label shown in the list |
+| `difficulty` | **Question difficulty**: `"easy"`, `"medium"`, `"hard"` or `"very hard"` (a green, yellow, red or purple badge on the question and in the list), or `"none"` for no badge. **Always set it explicitly**; use `"none"` only when difficulty truly doesn't apply. |
+| `idkShowsAnswer` | `false` stops **I don't know** from offering to show the answer for this question (default `true`) |
 | `mode` | `"grade"` → **Save & Grade** + **Save only** buttons. `"save"` → only **Save** (not auto-graded). Default: `grade` if the question has an answer key or tests, otherwise `save`. |
 | `maxAttempts` | Limit graded attempts (default unlimited) |
 | `calculator` | `"advanced"`, `"basic"` or `"none"` for this question only (default: the section's or bank's). |
@@ -94,6 +100,39 @@ Paths are relative to the **question's folder** (folder banks) or to the **folde
 ```
 
 Images work in prompts, choices, labels, hints, explanations and notes. An inline question can also set `"dir": "some/folder"` to pick its own base folder for images.
+
+### Interactive graphs
+
+Put a ```` ```graph ```` code block in any Markdown (prompt, explanation, hint, notes) and Meadow draws an interactive graph that matches light and dark mode. No image files are needed. The block holds JSON:
+
+````markdown
+```graph
+{
+  "title": "Two Curves",
+  "functions": ["x^2", { "expr": "sin(x)", "label": "y = sin x", "color": "#f97316" }],
+  "points": [{ "x": 0, "y": 0, "label": "O" }],
+  "x": [-3, 3], "y": [-2, 5]
+}
+```
+````
+
+| Field | Meaning |
+|---|---|
+| `functions` | 2D graphs $y = f(x)$: a formula string, or `{ "expr", "label", "color", "domain": [a, b] }` |
+| `curves` | Parametric curves: `{ "x": "cos(t)", "y": "sin(t)", "z": "t/4", "t": [0, 12.57] }` (leave out `z` for 2D) |
+| `surfaces` | 3D surfaces $z = f(x, y)$: `{ "z": "x^2 - y^2", "x": [-2, 2], "y": [-2, 2] }`, optional `color`, `opacity`, `"contours": true` |
+| `points` | Marked points: `{ "x": 1, "y": 2, "z": 0, "label": "A", "color": "#e11d48" }` (values may be expressions like `"pi/2"`) |
+| `x`, `y`, `z` | Visible window, e.g. `"x": [-3, 3]`. **Choose a window that focuses on the important part** (crossings, peaks, the region being asked about). |
+| `title` | Shown above the graph (Title Case) |
+| `xLabel`, `yLabel`, `zLabel` | Axis names, e.g. `"xLabel": "n", "yLabel": "T(n)"` (default x, y, z) |
+| `showEquations` | `false` hides the formulas (labels become *Curve 1*, *Curve 2*… unless you give `label`). Use it for "which graph matches…" questions so the graph doesn't give the answer away. Default `true`. |
+| `savePoints` | `false` stops students from clicking to save points. Default `true`: they can click to save a point, name it, recolour it, and it is kept. Turn it off when saving points would make the question too easy. |
+| `interactive` | 2D only. `true` lets students drag and zoom. Default `false`: a 2D graph stays on your window, which is right for most questions. 3D graphs can always be turned and zoomed. |
+| `equalAxes` | `true` keeps x and y on the same scale (circles look round) |
+| `axes` | 3D only: `false` hides the x, y, z axis lines drawn through the origin |
+| `height` | Height in pixels (default 340 for 2D, 440 for 3D) |
+
+Formulas use the same syntax as math answers (`x^2`, `sqrt(x)`, `sin(x)`, `e^x`, `pi`). Hovering shows a point's coordinates, snaps to places where two 2D graphs cross or a graph crosses an axis, and settles lightly on nice x values (whole numbers, halves, quarters, common fractions, π/6, π/4…), shown as exact fractions. A graph is 3D when it has `surfaces`, a curve or point with `z`, or `"3d": true`. Inside a JSON string, write the block with `\n` line breaks: `"prompt": "Where do they cross?\n\n```graph\n{ \"functions\": [\"x^2\", \"2*x\"] }\n```"`.
 
 ### Reading passages (any question type)
 
@@ -414,7 +453,10 @@ Shown inside the app: Markdown (with math and code highlighting), PDF, images, H
 ## Checklist before you answer
 
 - [ ] The JSON parses (no comments, no trailing commas, backslashes doubled).
-- [ ] Every `id` is unique; every question has `title`, `points`, `topic`, `explanation`.
+- [ ] Every `id` is unique; every question has `title`, `points`, `topic`, `difficulty`, `explanation`; the bank has a `difficulty`.
+- [ ] Titles are specific and in Title Case; prompts use Markdown and LaTeX (bold the ask, math in `$…$`, lists/tables for given data).
+- [ ] Graphs focus on the important part (`x`, `y` window); `showEquations: false` where the formula would give the answer away.
+- [ ] Small bank without pictures → one `.json`; large or with images → a folder bank as a `.zip`.
 - [ ] Every answer key is right; numeric answers have a sensible `tolerance`; formula answers use `"math": true`.
 - [ ] Every coding `solution` passes its tests, and the starter code compiles.
 - [ ] FRQ parts have `rubric` points that add up to the part's points, plus a `sample`.
