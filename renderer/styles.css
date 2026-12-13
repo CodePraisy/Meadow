@@ -1237,4 +1237,4 @@ math-field.mf-input[readonly] { opacity: .75; }
 /* light mode: solid badges so they read on the blue question header and on white */
 .diff .diff-dot { background: currentColor; opacity: .9; }
 [data-theme="dark"] .diff .diff-dot { opacity: 1; }
-.graph-ylabel { position: absolute; transform: translateX(-50%); font-size: 13px; color: var(--muted); pointer-events: none; white-space: nowrap; }
+.graph-ylabel { position: absolute; transform: translateX(-100%); line-height: 16px; font-size: 13px; color: var(--muted); pointer-events: none; white-space: nowrap; }

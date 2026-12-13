@@ -189,7 +189,8 @@ const CAM_HOME = { eye: { x: 1.35, y: 1.35, z: 0.95 }, center: { x: 0, y: 0, z: 
 function graphLayout(spec, g) {
   const t = graphTheme();
   const ax = (title, r, fixed) => ({ title: { text: title, font: { color: t.muted, size: 13 }, standoff: 6 }, range: r || undefined, color: t.text, gridcolor: t.grid,
-    zerolinecolor: t.axis, zerolinewidth: 1.5, linecolor: 'rgba(0,0,0,0)', tickfont: { color: t.muted, size: 11 }, fixedrange: fixed, automargin: true, showspikes: false });
+    zerolinecolor: t.axis, zerolinewidth: 1.5, showline: true, linecolor: t.axis, linewidth: 1.5, ticks: 'outside', ticklen: 4, tickwidth: 1, tickcolor: t.axis,
+    tickfont: { color: t.muted, size: 11 }, fixedrange: fixed, automargin: true, showspikes: false });
   const base = { paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)', font: { family: getComputedStyle(document.body).fontFamily, color: t.text, size: 12 },
     showlegend: false, hovermode: 'closest', hoverdistance: 30, dragmode: g.is3d ? 'turntable' : (g.interactive ? 'pan' : false), uirevision: 'keep' };
   if (g.is3d) {
@@ -265,12 +266,24 @@ async function mountGraph(pre) {
   if (g.is3d) lay.scene.annotations = pinAnnotations(pins, true); else lay.annotations = pinAnnotations(pins, false);
   box._graph = { spec, g, get pins() { return pins; } };
   await Plotly.newPlot(plot, data, lay, { responsive: true, displaylogo: false, displayModeBar: false, scrollZoom: g.interactive, doubleClick: g.interactive ? 'reset' : false, showTips: false });
-  const yName = String(spec.yLabel ?? 'y');
-  if (!g.is3d && yName.length <= 6 && spec.axes !== false) {
-    const ylab = h('div', { class: 'graph-ylabel' }, yName);
-    plot.parentNode.append(ylab);
-    const placeY = () => { const z = plot._fullLayout && plot._fullLayout.yaxis; if (!z) return; ylab.style.left = `${z._offset !== undefined ? plot._fullLayout._size.l : 0}px`; ylab.style.top = `${plot._fullLayout._size.t - 32}px`; };
-    placeY(); plot.on('plotly_afterplot', placeY);
+  if (!g.is3d) {
+    const yName = String(spec.yLabel ?? 'y');
+    const ylab = yName.length <= 6 && spec.axes !== false ? h('div', { class: 'graph-ylabel' }, yName) : null;
+    if (ylab) plot.parentNode.append(ylab);
+    const tidyAxes = () => {
+      const L = plot._fullLayout; if (!L || !L.xaxis || !L.yaxis) return;
+      // short y name: right-aligned with the tick numbers, just above the top one
+      if (ylab) { ylab.style.left = `${L._size.l - 8}px`; ylab.style.top = `${L._size.t - 30}px`; }
+      // both axes start at 0: one shared 0 at the corner instead of two
+      const atZero = r => Math.abs(r[0]) < 1e-9 * Math.max(1, Math.abs(r[1]));
+      const shared = atZero(L.xaxis.range) && atZero(L.yaxis.range);
+      for (const el of plot.querySelectorAll('.ytick text')) el.style.display = shared && el.textContent.trim() === '0' ? 'none' : '';
+      for (const el of plot.querySelectorAll('.xtick text')) {
+        const corner = shared && el.textContent.trim() === '0';
+        el.style.textAnchor = corner ? 'end' : ''; el.setAttribute('dx', corner ? '-3' : '0');
+      }
+    };
+    tidyAxes(); plot.on('plotly_afterplot', tidyAxes);
   }
   axisStyle(plot);
 
