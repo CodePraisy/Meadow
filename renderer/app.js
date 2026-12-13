@@ -1687,15 +1687,13 @@ async function doIdk() {
   if (submitting || state.view !== 'question') return;
   const q = state.qv.question;
   const st = state.qv.state;
-  // Practice: offer to show the answer straight away (on by default; the bank can turn this off)
+  // Practice: the answer is shown straight away (the bank can turn this off with idkShowsAnswer: false)
   const canShow = !st.locked && q.hasAnswer && q.reveal !== 'never' && q.idkShowsAnswer !== false && !st.revealed;
-  const showBox = canShow ? h('input', { type: 'checkbox', id: 'idkShow', checked: state.settings.idkShowAnswer !== false }) : null;
   const ok = await askConfirm({
-    extra: canShow ? h('label', { class: 'check idk-show' }, showBox, h('span', null, 'Show me the answer')) : null,
     title: 'Answer “I don’t know”?',
     message: st.locked
       ? 'This saves “I don’t know” as your answer to this question. It scores 0 points when the test is graded. You can still replace it by saving an answer before the test ends.'
-      : `This is graded right away as 0 points${q.maxAttempts ? ' and uses one of your graded attempts' : ''}. What you have typed stays in the answer box.`,
+      : `This is graded right away as 0 points${q.maxAttempts ? ' and uses one of your graded attempts' : ''}${canShow ? ', and the correct answer is shown' : ''}. What you have typed stays in the answer box.`,
     ok: "I don't know", iconName: 'help'
   });
   if (!ok || state.qid !== q.id) return;
@@ -1703,9 +1701,8 @@ async function doIdk() {
   try {
     await flushQTime();
     const qv = await safely(() => meadow.submit(state.bank.id, q.id, { idk: true }, !st.locked));
-    if (showBox) { state.settings.idkShowAnswer = showBox.checked; meadow.setSettings({ idkShowAnswer: showBox.checked }).catch(() => {}); }
     let shown = false;
-    if (qv && showBox && showBox.checked && state.qid === q.id) {
+    if (qv && canShow && state.qid === q.id) {
       const rv = await safely(() => meadow.reveal(state.bank.id, q.id, 'idk'));
       if (rv) { Object.assign(qv, rv); shown = true; }
     }
@@ -1714,7 +1711,7 @@ async function doIdk() {
       renderQuestionState();
       if (shown) { setTimeout(() => (view.querySelector('.correct-answer, .answer-key, #answerSlot') || $('#subsSlot'))?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60); }
       toast(qv.state.locked ? 'Saved “I don’t know” (0 points)' : 'Marked “I don’t know”: 0 points');
-      $('#subsSlot')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (!shown) $('#subsSlot')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       const latest = qv.state.submissions[0];
       const m = modeOf();
       if (latest?.graded && m.mode === 'practice' && m.autoExplain && qv.ai?.hasKey && !latest.ai) setTimeout(() => explainSub(latest.id), 50);
@@ -2010,7 +2007,7 @@ function showShortcuts() {
   modal('Keyboard shortcuts', h('table', { class: 'shortcuts' },
     r('Ctrl+Enter', 'Save & Grade'), r('Ctrl+S', 'Save only'), r("Ctrl+'", 'Run main program'),
     r('Alt+← / Alt+→', 'Previous / next question'), r('Alt+F', 'Flag / unflag the question for review'), r('Alt+Shift+F', 'Next flagged question'), r('Ctrl+B', 'Toggle notes side panel'), r('Ctrl+Shift+N', 'Notes page'),
-    r('Ctrl+Home', 'Assessment overview'), r('Ctrl+O', 'Open bank folder'), r('F5', 'Reload bank from disk'), r('F1', 'How to make questions'), r('Shift+F1', 'Question format reference'), r('Ctrl+Shift+L', 'Light / dark mode'), r('Ctrl+E', 'Export results (with AI explanations)'), r('Ctrl+M', 'Symbols panel (Greek, calculus, vectors…)'), r('Ctrl+J', 'Calculator (when the test allows one)'), r('Ctrl+,', 'Settings: ChatGPT key, model, theme'),
+    r('Ctrl+Home', 'Assessment overview'), r('Ctrl+O', 'Open bank folder'), r('F5', 'Reload bank from disk'), r('Ctrl+R', 'Reset the graph view'), r('F1', 'How to make questions'), r('Shift+F1', 'Question format reference'), r('Ctrl+Shift+L', 'Light / dark mode'), r('Ctrl+E', 'Export results (with AI explanations)'), r('Ctrl+M', 'Symbols panel (Greek, calculus, vectors…)'), r('Ctrl+J', 'Calculator (when the test allows one)'), r('Ctrl+,', 'Settings: ChatGPT key, model, theme'),
     r('Ctrl+Shift+O', 'Open bank file (.json)'), r('Ctrl+= / Ctrl+- / Ctrl+0', 'Zoom in / out / actual size'), r('F11', 'Full screen'), r('Esc', 'Close a pop-up or menu')));
 }
 

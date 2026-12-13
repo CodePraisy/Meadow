@@ -40,7 +40,7 @@ The rest of this file is the complete format.
 
 - Use `"questions": [ … ]` instead of `sections` if you don't want parts.
 - `difficulty` (**test difficulty**): how hard the test is overall: `"easy"` (green), `"medium"` (yellow), `"hard"` (red), `"very hard"` (purple) or `"none"` (no badge). Shown next to the bank's title. Always set it explicitly.
-- `idkShowsAnswer` (default `true`): when a student presses **I don't know** in Practice, Meadow offers to show the answer (a ticked *Show me the answer* box). Set `false` on the bank, a section or a question to turn that off. It never shows answers during a test.
+- `idkShowsAnswer` (default `true`): when a student presses **I don't know** in Practice, Meadow shows the correct answer straight away. Set `false` on the bank, a section or a question to keep the answer hidden. It never shows answers during a test.
 - In a **folder bank**, a question entry can be just its folder name — `"questions": ["heap-mcq", "k-largest"]` — and Meadow reads `questions/heap-mcq/info.json`. If `bank.json` lists no questions, every folder under `questions/` is loaded in name order.
 - `timeLimitMinutes` (optional) is the suggested time limit when you start a Test attempt (you can change it each time) and the default for the Practice study timer.
 - `notes` (optional, folder banks): a folder or list of folders of notes. Defaults to `notes/`.
@@ -79,7 +79,7 @@ A reference sheet is what students get on the real exam: an API list or a formul
 | `points` | Points the question is worth (default 1; coding default 10) |
 | `topic` | Short label shown in the list |
 | `difficulty` | **Question difficulty**: `"easy"`, `"medium"`, `"hard"` or `"very hard"` (a green, yellow, red or purple badge on the question and in the list), or `"none"` for no badge. **Always set it explicitly**; use `"none"` only when difficulty truly doesn't apply. |
-| `idkShowsAnswer` | `false` stops **I don't know** from offering to show the answer for this question (default `true`) |
+| `idkShowsAnswer` | `false` stops **I don't know** from showing the answer for this question (default `true`) |
 | `mode` | `"grade"` → **Save & Grade** + **Save only** buttons. `"save"` → only **Save** (not auto-graded). Default: `grade` if the question has an answer key or tests, otherwise `save`. |
 | `maxAttempts` | Limit graded attempts (default unlimited) |
 | `calculator` | `"advanced"`, `"basic"` or `"none"` for this question only (default: the section's or bank's). |
@@ -125,14 +125,15 @@ Put a ```` ```graph ```` code block in any Markdown (prompt, explanation, hint, 
 | `x`, `y`, `z` | Visible window, e.g. `"x": [-3, 3]`. **Choose a window that focuses on the important part** (crossings, peaks, the region being asked about). |
 | `title` | Shown above the graph (Title Case) |
 | `xLabel`, `yLabel`, `zLabel` | Axis names, e.g. `"xLabel": "n", "yLabel": "T(n)"` (default x, y, z) |
-| `showEquations` | `false` hides the formulas (labels become *Curve 1*, *Curve 2*… unless you give `label`). Use it for "which graph matches…" questions so the graph doesn't give the answer away. Default `true`. |
+| `showEquations` | `false` hides the formulas (labels become *Line 1*, *Line 2*… unless you give `label`). Use it for "which graph matches…" questions so the graph doesn't give the answer away. Default `true`. |
 | `savePoints` | `false` stops students from clicking to save points. Default `true`: they can click to save a point, name it, recolour it, and it is kept. Turn it off when saving points would make the question too easy. |
-| `interactive` | 2D only. `true` lets students drag and zoom. Default `false`: a 2D graph stays on your window, which is right for most questions. 3D graphs can always be turned and zoomed. |
+| `interactive` | 2D only. `true` lets students drag and zoom (the curves keep drawing as they move). Default `false`: a 2D graph stays on your window, which is right for most questions. 3D graphs can always be turned and zoomed. |
+| `slice` | 3D only. The **Top / Front / Side** buttons show a flat 2D slice at z = c, y = c or x = c, with a slider and a Play button that sweeps the slice between two numbers (the slice graph can be dragged and zoomed, and its lock makes the window follow the slice). Default `true`; `false` makes those buttons just turn the 3D graph to that side. Give `{ "at": 1, "from": -2, "to": 2 }` to choose where the slice starts and where Play goes (per axis: `{ "z": {…}, "x": {…} }`). Students can switch between the two any time. |
 | `equalAxes` | `true` keeps x and y on the same scale (circles look round) |
 | `axes` | 3D only: `false` hides the x, y, z axis lines drawn through the origin |
 | `height` | Height in pixels (default 340 for 2D, 440 for 3D) |
 
-Formulas use the same syntax as math answers (`x^2`, `sqrt(x)`, `sin(x)`, `e^x`, `pi`). Hovering shows a point's coordinates, snaps to places where two 2D graphs cross or a graph crosses an axis, and settles lightly on nice x values (whole numbers, halves, quarters, common fractions, π/6, π/4…), shown as exact fractions. A graph is 3D when it has `surfaces`, a curve or point with `z`, or `"3d": true`. Inside a JSON string, write the block with `\n` line breaks: `"prompt": "Where do they cross?\n\n```graph\n{ \"functions\": [\"x^2\", \"2*x\"] }\n```"`.
+Formulas use the same syntax as math answers (`x^2`, `sqrt(x)`, `sin(x)`, `e^x`, `pi`). Hovering shows a point's coordinates, snaps to places where two 2D graphs cross or a graph crosses an axis, and settles very lightly on exact x values (whole numbers, halves, quarters, common fractions, π/6, π/4…), shown as fractions. Students can also type a point: give x and y follows the chosen curve, give y and x is found on it. Saved points say which line they are on, and their numbers can be changed (the point stays on its line). A 2D graph that doesn't move only takes points inside its window. In 3D, zooming shows more or less of the surface (a lock button makes it move the camera instead), and a quick click saves a point while holding and dragging turns the graph. A graph is 3D when it has `surfaces`, a curve or point with `z`, or `"3d": true`. Inside a JSON string, write the block with `\n` line breaks: `"prompt": "Where do they cross?\n\n```graph\n{ \"functions\": [\"x^2\", \"2*x\"] }\n```"`.
 
 ### Reading passages (any question type)
 

@@ -1238,3 +1238,95 @@ math-field.mf-input[readonly] { opacity: .75; }
 .diff .diff-dot { background: currentColor; opacity: .9; }
 [data-theme="dark"] .diff .diff-dot { opacity: 1; }
 .graph-ylabel { position: absolute; transform: translateX(-100%); line-height: 16px; font-size: 13px; color: var(--muted); pointer-events: none; white-space: nowrap; }
+
+/* graphs: add a point by typing, 3D view buttons, loading */
+.graph-add { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 12px; border-top: 1px solid var(--border); font-size: 13px; }
+.graph-add .fselect { min-width: 0; max-width: 220px; height: 30px; }
+.ga-lab { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-style: italic; }
+.ga-in { width: 92px; height: 30px; padding: 0 8px; border: 1px solid var(--border); border-radius: 7px; background: var(--card); color: var(--text); font: inherit; font-style: normal; }
+.ga-in:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent); }
+.ga-in.bad { border-color: #dc2626; }
+.ga-add { height: 30px; display: inline-flex; align-items: center; gap: 4px; }
+.ga-msg { color: #dc2626; font-size: 12px; }
+[data-theme="dark"] .ga-msg { color: #f87171; }
+.graph-seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; margin-right: 6px; height: 30px; align-self: center; }
+.graph-seg-btn { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 12px; font-weight: 600; padding: 0 10px; cursor: pointer; }
+.graph-seg-btn + .graph-seg-btn { border-left: 1px solid var(--border); }
+.graph-seg-btn:hover { color: var(--text); background: var(--surface-2); }
+.graph-seg-btn.on { background: var(--primary); color: #fff; }
+.graph-btn.on { color: var(--primary); background: color-mix(in srgb, var(--primary) 14%, transparent); }
+.graph-loading { height: 100%; display: grid; place-items: center; color: var(--muted); font-size: 13px; }
+.graph-tools { align-items: center; }
+.graph-box [hidden] { display: none !important; }
+.graph-slice { display: inline-flex; align-items: center; gap: 6px; margin-right: 6px; font-size: 13px; font-weight: 600; }
+.gs-var { font-style: italic; font-family: "Times New Roman", serif; font-size: 16px; }
+.gs-eq { color: var(--muted); }
+.gs-in { width: 78px; }
+.graph-nested { border: 0 !important; border-radius: 0 !important; box-shadow: none !important; margin: 0 !important; max-width: none !important; background: transparent; }
+.graph-nested > .graph-head { border-top: 1px solid var(--border); }
+.graph-head { flex-wrap: wrap; row-gap: 6px; }
+.graph-tools { flex-wrap: wrap; justify-content: flex-end; row-gap: 6px; }
+.graph-slice-toggle { border-left: 2px solid var(--border) !important; }
+.graph-slicebar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 14px; border-bottom: 1px solid var(--border); font-size: 13px; }
+.gs-main { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.gs-play-wrap { display: inline-flex; align-items: center; gap: 6px; }
+.gs-lab { color: var(--muted); }
+.gs-end { width: 64px; }
+.gs-play { display: inline-flex; align-items: center; gap: 4px; height: 30px; }
+.gs-play.on { background: var(--primary); color: #fff; border-color: var(--primary); }
+
+/* slice slider: slim track that fills up to the handle */
+.gs-track { flex: 1; min-width: 180px; display: flex; align-items: center; gap: 10px; }
+.gs-end-lab { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 14px; text-align: center; }
+.gs-range { -webkit-appearance: none; appearance: none; flex: 1; min-width: 100px; height: 22px; margin: 0; background: transparent; cursor: pointer; --p: 50%; }
+.gs-range:focus { outline: none; }
+.gs-range::-webkit-slider-runnable-track {
+  height: 6px; border-radius: 999px;
+  background: linear-gradient(to right, var(--primary) 0 var(--p), color-mix(in srgb, var(--muted) 22%, transparent) var(--p) 100%);
+}
+.gs-range::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none; width: 18px; height: 18px; margin-top: -6px; border-radius: 50%;
+  background: #fff; border: 3px solid var(--primary); box-shadow: 0 1px 4px rgba(0,0,0,.3);
+  transition: transform .12s, box-shadow .12s;
+}
+.gs-range:hover::-webkit-slider-thumb { transform: scale(1.12); box-shadow: 0 0 0 6px color-mix(in srgb, var(--primary) 18%, transparent), 0 1px 4px rgba(0,0,0,.3); }
+.gs-range:active::-webkit-slider-thumb { transform: scale(1.18); }
+.gs-range:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 35%, transparent); }
+
+/* slice player speeds: one, two or three chevrons */
+.gs-speed { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; height: 30px; }
+.gs-speed-btn { display: grid; place-items: center; width: 34px; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
+.gs-speed-btn + .gs-speed-btn { border-left: 1px solid var(--border); }
+.gs-speed-btn:hover { color: var(--text); background: var(--surface-2); }
+.gs-speed-btn.on { color: var(--primary); background: color-mix(in srgb, var(--primary) 14%, transparent); }
+.gs-speed-btn svg { stroke-width: 2.4; }
+
+/* saved-point labels on 2D graphs */
+.graph-pinlabels { position: absolute; inset: 0; pointer-events: none; }
+.gp-label {
+  position: absolute; transform: translate(-50%, calc(-100% - 13px)); display: inline-flex; align-items: center; gap: 6px;
+  padding: 4px 9px 4px 8px; border-radius: 8px; background: var(--card); color: var(--text); white-space: nowrap;
+  border: 1px solid color-mix(in srgb, var(--c) 45%, var(--border)); box-shadow: 0 4px 14px rgba(0,0,0,.18), 0 1px 3px rgba(0,0,0,.12);
+  font-size: 12px; line-height: 1.2;
+}
+.gp-label::after {
+  content: ''; position: absolute; left: 50%; bottom: -5px; width: 8px; height: 8px; background: var(--card);
+  border-right: 1px solid color-mix(in srgb, var(--c) 45%, var(--border)); border-bottom: 1px solid color-mix(in srgb, var(--c) 45%, var(--border));
+  transform: translateX(-50%) rotate(45deg);
+}
+.gp-label.below { transform: translate(-50%, 13px); }
+.gp-label.below::after { bottom: auto; top: -5px; transform: translateX(-50%) rotate(225deg); }
+.gp-label i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); flex: none; }
+.gp-label b { font-weight: 650; }
+.gp-label span { color: var(--muted); font-family: var(--mono, ui-monospace, Consolas, monospace); font-size: 11.5px; }
+[data-theme="dark"] .gp-label { box-shadow: 0 6px 18px rgba(0,0,0,.45); }
+
+/* saved points: which line they're on, and changing their numbers */
+.gp-on { color: var(--muted); font-size: 12px; white-space: nowrap; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+.gp-xy-edit { border: 0; background: transparent; padding: 2px 5px; margin: 0 -2px; border-radius: 6px; cursor: text; color: inherit; }
+.gp-xy-edit:hover { background: color-mix(in srgb, var(--primary) 12%, transparent); color: var(--text); }
+.gp-edit { display: inline-flex; align-items: center; gap: 3px; color: var(--muted); font-family: var(--mono, ui-monospace, Consolas, monospace); }
+.gp-edit .gp-ed { width: 74px; height: 26px; padding: 0 7px; font-size: 12.5px; }
+.gp-err { color: var(--danger, #e11d48); font-family: inherit; font-size: 11.5px; margin-left: 4px; white-space: nowrap; }
+.gp-label em { font-style: normal; color: var(--muted); font-size: 11px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+.graph-btn:disabled { opacity: .35; cursor: not-allowed; background: transparent; }

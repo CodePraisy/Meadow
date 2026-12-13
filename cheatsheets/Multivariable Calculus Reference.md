@@ -20,6 +20,22 @@
 | Plane with normal $\mathbf{n} = \langle a, b, c\rangle$ | $a(x - x_0) + b(y - y_0) + c(z - z_0) = 0$ |
 | Point to plane $ax + by + cz = d$ | $D = \dfrac{\lvert ax_1 + by_1 + cz_1 - d\rvert}{\sqrt{a^2 + b^2 + c^2}}$ |
 
+## Parametric & Polar
+| | |
+|---|---|
+| Slope | $\dfrac{dy}{dx} = \dfrac{dy/dt}{dx/dt}$, $\;\dfrac{dx}{dt} \ne 0$ |
+| Second derivative | $\dfrac{d^2y}{dx^2} = \dfrac{\frac{d}{dt}\!\left(\frac{dy}{dx}\right)}{dx/dt}$ |
+| Horizontal / vertical tangent | $\dfrac{dy}{dt} = 0$ / $\;\dfrac{dx}{dt} = 0$ |
+| Speed | $\sqrt{(x')^2 + (y')^2}$ |
+| Arc length | $L = \displaystyle\int_a^b \sqrt{\left(\frac{dx}{dt}\right)^2 + \left(\frac{dy}{dt}\right)^2}\,dt$ |
+| Area under the curve | $A = \displaystyle\int_a^b y(t)\,x'(t)\,dt$ |
+| Surface of revolution (about $x$-axis) | $S = \displaystyle\int_a^b 2\pi\, y(t)\sqrt{(x')^2 + (y')^2}\,dt$ |
+| Polar to rectangular | $x = r\cos\theta$, $\;y = r\sin\theta$, $\;r^2 = x^2 + y^2$, $\;\tan\theta = \dfrac{y}{x}$ |
+| Polar slope | $\dfrac{dy}{dx} = \dfrac{r'\sin\theta + r\cos\theta}{r'\cos\theta - r\sin\theta}$ |
+| Polar area | $A = \dfrac{1}{2}\displaystyle\int_\alpha^\beta r^2\,d\theta$ |
+| Area between polar curves | $A = \dfrac{1}{2}\displaystyle\int_\alpha^\beta \left(r_{\text{out}}^2 - r_{\text{in}}^2\right)d\theta$ |
+| Polar arc length | $L = \displaystyle\int_\alpha^\beta \sqrt{r^2 + \left(\frac{dr}{d\theta}\right)^2}\,d\theta$ |
+
 ## Curves
 | | |
 |---|---|
