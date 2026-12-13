@@ -1377,3 +1377,8 @@ html:not([data-theme="dark"]) .graph-stage { background: #eef1f6; }
 .audio-player .ap-time, .audio-player .ap-label { white-space: nowrap; }
 .audio-player .ap-time { flex: none; }
 .audio-player .ap-rate { align-self: flex-start; }
+/* narrow places: the name wraps instead of being cut off, and the time and speed buttons drop to the next line */
+.audio-player .ap-top { flex-wrap: wrap; row-gap: 4px; }
+.audio-player .ap-label { white-space: normal; overflow: visible; overflow-wrap: anywhere; min-width: 60px; }
+.audio-player .ap-rate { flex-wrap: wrap; height: auto; min-height: 22px; }
+.audio-player .ap-rate button { min-height: 22px; }
