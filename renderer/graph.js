@@ -107,19 +107,79 @@ function levelLines(fn, xr, yr, c, n = 120) {
   return { x: X, y: Y };
 }
 
+// Vector fields: { "x": "-y", "y": "x" } (2D) or with "z" (3D); also "P"/"Q"/"R". { "grad": "x^2 + y^2" } is the gradient of a function.
+const fieldsOf = spec => [].concat(spec.fields || spec.field || spec.vectorField || []).filter(f => f && typeof f === 'object');
+const fieldPart = (fd, ...ks) => { for (const k of ks) if (fd[k] !== undefined) return fd[k]; return undefined; };
+const fieldIs3d = fd => fieldPart(fd, 'z', 'R', 'w') !== undefined || /\bz\b/.test(String(fd.grad ?? fd.gradient ?? ''));
+function fieldFns(fd) {
+  const V = ['x', 'y', 'z'];
+  const at = (fn, e) => fn({ x: e.x, y: e.y, z: e.z ?? 0 });
+  const gsrc = fd.grad ?? fd.gradient;
+  if (gsrc !== undefined) {
+    const f = graphFn(gsrc, V), h = 1e-5;
+    const d = (k, e) => { const a = at(f, { ...e, [k]: (e[k] ?? 0) + h }), b = at(f, { ...e, [k]: (e[k] ?? 0) - h }); return a === null || b === null ? null : (a - b) / (2 * h); };
+    return { fx: e => d('x', e), fy: e => d('y', e), fz: /\bz\b/.test(String(gsrc)) ? e => d('z', e) : null };
+  }
+  const one = src => { if (src === undefined) return null; const fn = graphFn(src, V); return e => at(fn, e); };
+  return { fx: one(fieldPart(fd, 'x', 'P', 'u')) || (() => 0), fy: one(fieldPart(fd, 'y', 'Q', 'v')) || (() => 0), fz: one(fieldPart(fd, 'z', 'R', 'w')) };
+}
+function fieldName(fd, showEq, k) {
+  if (fd.label || fd.name) return fd.label || fd.name;
+  if (!showEq) return `Field ${k}`;
+  const gsrc = fd.grad ?? fd.gradient;
+  if (gsrc !== undefined) return `∇f, f = ${prettyExpr(gsrc)}`;
+  const parts = ['x', 'y', 'z'].map((c, i) => fieldPart(fd, c, 'PQR'[i], 'uvw'[i])).filter(v => v !== undefined);
+  return `F = ⟨${parts.map(prettyExpr).join(', ')}⟩`;
+}
+// a round step near v (1, 2, 2.5, 5 × 10^k), and the multiples of it inside a range
+const niceStep = v => { const m = 10 ** Math.floor(Math.log10(v)); return [1, 2, 2.5, 5, 10].map(k => k * m).reduce((b, c) => Math.abs(Math.log(c / v)) < Math.abs(Math.log(b / v)) ? c : b); };
+const gridIn = (r, st) => { const out = []; for (let v = Math.ceil((r[0] + st * 0.3) / st) * st; v <= r[1] - st * 0.3 + 1e-9; v += st) out.push(+v.toPrecision(12)); return out; };
+// arrows at the grid points: one line trace (shafts and heads), longer where the field is stronger
+function fieldArrows(F, xs, ys, sx, sy, vis) {
+  const X = [], Y = [], cells = [];
+  let max = 0, maxAll = 0;
+  // lengths are scaled to the strongest arrow you can see (not ones drawn off screen for dragging)
+  const seen = (x, y) => !vis || (x >= vis[0][0] && x <= vis[0][1] && y >= vis[1][0] && y <= vis[1][1]);
+  for (const x of xs) for (const y of ys) {
+    const u = F.fx({ x, y }), v = F.fy({ x, y });
+    if (u === null || v === null || !Number.isFinite(u + v)) continue;
+    const m = Math.hypot(u / sx, v / sy); cells.push([x, y, u, v, m]); if (m > maxAll) maxAll = m; if (seen(x, y) && m > max) max = m;
+  }
+  if (!(max > 0)) max = maxAll;
+  const ca = Math.cos(0.45), sa = Math.sin(0.45), arrows = [];
+  for (const [x, y, u, v, m] of cells) {
+    if (!(m > 0) || !(max > 0)) continue;
+    arrows.push([x, y, u, v]);
+    const L = 0.9 * Math.min(1, Math.max(0.2, m / max)), dx = u / sx / m, dy = v / sy / m, half = L / 2, hl = 0.34 * L;
+    const tx = x + dx * half * sx, ty = y + dy * half * sy;
+    X.push(x - dx * half * sx, tx, null); Y.push(y - dy * half * sy, ty, null);
+    for (const sg of [1, -1]) { const bx = -dx * ca - sg * -dy * sa, by = -dy * ca + sg * -dx * sa; X.push(tx + bx * hl * sx); Y.push(ty + by * hl * sy); if (sg === 1) { X.push(tx); Y.push(ty); } }
+    X.push(null); Y.push(null);
+  }
+  return { x: X, y: Y, arrows };
+}
+// what a vector is: its length and which way it points
+function vecInfo(c) {
+  const m = Math.hypot(...c), r = v => String(gRound(v)).replace('-', '−');
+  if (c.length === 2) return `F = ⟨${c.map(niceNum).join(', ')}⟩\n|F| = ${r(m)} · direction ${m ? r(((Math.atan2(c[1], c[0]) * 180 / Math.PI) + 360) % 360) + '°' : 'none'}`;
+  return `F = ⟨${c.map(niceNum).join(', ')}⟩\n|F| = ${r(m)} · direction ${m ? `⟨${c.map(v => r(v / m)).join(', ')}⟩` : 'none'}`;
+}
+
 // A 3D graph cut by a flat slice, as a 2D graph: Top is z = c (level curves), Front is y = c, Side is x = c.
-const SLICE_AXIS = { top: 'z', front: 'y', side: 'x' };
+const SLICE_AXIS = { top: 'z', front: 'y', side: 'x', field: 'z' };
 function sliceSpec(spec, view, c, R) {
   const cs = String(+c.toFixed(6)), showEq = (spec.showEquations ?? spec.showFunctions ?? spec.equations) !== false;
   const put = (e, v, val) => String(e).replace(new RegExp(`\\b${v}\\b`, 'g'), `(${val})`);
   // for the label only: x^2 - (0)^2 reads as x^2 - 0^2 (the formula itself keeps the brackets, so 2y never becomes 20)
   const show = e => String(e).replace(/\((\d+(?:\.\d+)?)\)/g, '$1');
-  const functions = [], lines = [], points = [];
+  const functions = [], lines = [], points = [], fields = [];
+  const top = view === 'top' || view === 'field';
   let ci = 0;
   const color = o => o.color || GRAPH_COLORS[ci++ % GRAPH_COLORS.length];
   (spec.surfaces || []).forEach((s, i) => {
     const e = s.z ?? s.expr, col = color(s), nm = s.label || s.name;
-    if (view === 'top') {
+    if (view === 'field') fields.push({ grad: e, label: showEq ? `∇f, f = ${prettyExpr(e)}` : `Gradient ${i + 1}`, _color: true });
+    if (top) {
       // half a window past each edge as well, so moving the slice graph shows where the lines go
       const wide = (own, r) => own ? asRange(own, r) : [r[0] - (r[1] - r[0]) / 2, r[1] + (r[1] - r[0]) / 2];
       const ln = levelLines(graphFn(e, ['x', 'y']), wide(s.x, R.x), wide(s.y, R.y), c, 150);
@@ -130,7 +190,13 @@ function sliceSpec(spec, view, c, R) {
       functions.push({ expr, ...(dom ? { domain: dom } : {}), color: col, label: nm || (showEq ? `z = ${prettyExpr(show(put(e, view === 'front' ? 'y' : 'x', cs)))}` : `Surface ${i + 1}`) });
     }
   });
-  const k = { top: 2, front: 1, side: 0 }[view], keep = { top: [0, 1], front: [0, 2], side: [1, 2] }[view];
+  const k = { top: 2, field: 2, front: 1, side: 0 }[view], keep = { top: [0, 1], field: [0, 1], front: [0, 2], side: [1, 2] }[view];
+  if (view === 'field') for (const fd of fieldsOf(spec)) {
+    const P = fieldPart(fd, 'x', 'P', 'u'), Q = fieldPart(fd, 'y', 'Q', 'v');
+    if (fd.grad !== undefined || fd.gradient !== undefined) fields.push({ grad: put(fd.grad ?? fd.gradient, 'z', cs), label: fd.label || fd.name, color: fd.color });
+    else fields.push({ x: P === undefined ? '0' : put(P, 'z', cs), y: Q === undefined ? '0' : put(Q, 'z', cs), label: fd.label || fd.name || (showEq ? `${fieldName(fd, true)} at z = ${niceNum(c)}` : undefined), color: fd.color });
+  }
+  for (const fd of fields) if (fd._color) { delete fd._color; fd.color = color({}); }
   for (const cv of spec.curves || []) {
     const col = color(cv);
     if (cv.z === undefined) continue;
@@ -146,8 +212,9 @@ function sliceSpec(spec, view, c, R) {
     if (Math.abs(P[k] - c) < 1e-9) points.push({ x: P[keep[0]], y: P[keep[1]], label: p.label || '', color: p.color });
   }
   const names = ['x', 'y', 'z'], lab = [spec.xLabel || 'x', spec.yLabel || 'y', spec.zLabel || 'z'];
-  const VIEW = { top: 'Top', front: 'Front', side: 'Side' }[view];
-  return { title: `${VIEW} View · Slice at ${names[k]} = ${niceNum(c)}`, functions, points, _lines: lines,
+  const VIEW = { top: 'Top', front: 'Front', side: 'Side', field: 'Field' }[view];
+  const title = view === 'field' ? `Field View · ${(spec.surfaces || []).length ? '∇f with the level curve' : 'the field'} at z = ${niceNum(c)}` : `${VIEW} View · Slice at ${names[k]} = ${niceNum(c)}`;
+  return { title, functions, points, _lines: lines, ...(fields.length ? { fields, hoverVectors: !!(spec.hoverVectors ?? spec.vectorHover) } : {}),
     x: R[names[keep[0]]], y: R[names[keep[1]]], xLabel: lab[keep[0]], yLabel: lab[keep[1]], savePoints: spec.savePoints, pointsLabel: 'Crossings', interactive: true,
     height: spec.height || 420, ...(spec.equalAxes ? { equalAxes: true } : {}) };
 }
@@ -202,10 +269,10 @@ function graphTheme() {
 
 // spec -> { data, is3d, ranges }
 function buildGraph(spec) {
-  const is3d = !!(spec['3d'] || spec.threeD || spec.surfaces || (spec.curves || []).some(c => c.z !== undefined) || (spec.points || []).some(p => p.z !== undefined));
+  const is3d = !!(spec['3d'] || spec.threeD || spec.surfaces || (spec.curves || []).some(c => c.z !== undefined) || (spec.points || []).some(p => p.z !== undefined) || fieldsOf(spec).some(fieldIs3d));
   const showEq = (spec.showEquations ?? spec.showFunctions ?? spec.equations) !== false;
   const xr = asRange(spec.x || spec.xRange, [-5, 5]), yr = asRange(spec.y || spec.yRange, is3d ? [-5, 5] : null);
-  const interactive = is3d || !!(spec.interactive || spec.pan || spec.zoom);
+  const interactive = is3d || !!(spec.interactive || spec.pan || spec.zoom); // field graphs too: fixed unless the question says
   // a graph you can move: draw a screen's width either side as well, so dragging shows the lines straight away
   const drawX = interactive && !is3d && yr ? [xr[0] - (xr[1] - xr[0]), xr[1] + (xr[1] - xr[0])] : xr;
   const data = [];
@@ -229,16 +296,86 @@ function buildGraph(spec) {
       opacity: s.opacity ?? 0.82, showscale: false, hoverinfo: 'none',
       colorscale: [[0, s.color2 || '#312e81'], [0.5, c], [1, s.color3 || '#c7d2fe']],
       lighting: { ambient: 0.65, diffuse: 0.6, specular: 0.15, roughness: 0.7, fresnel: 0.2 }, lightposition: { x: 1000, y: 1000, z: 3000 },
-      contours: { x: { show: false }, y: { show: false }, z: { show: !!s.contours, color: 'rgba(255,255,255,.35)', width: 1 } } });
+      contours: { x: { show: false }, y: { show: false }, z: { show: false } } });
   }
+  const curveOf = new Map(), dirTraces = [];
+  const hasField = fieldsOf(spec).length > 0;
   for (const c of spec.curves || []) {
     const fx = graphFn(c.x, ['t']), fy = graphFn(c.y, ['t']), fz = c.z !== undefined ? graphFn(c.z, ['t']) : null;
-    const ts = gRange(...asRange(c.t, [0, 2 * Math.PI]), 600);
+    const tr0 = asRange(c.t, [0, 2 * Math.PI]), ts = gRange(...tr0, 600);
     const col = color(c);
-    const name = nameOf(c, fz ? `⟨${prettyExpr(c.x)}, ${prettyExpr(c.y)}, ${prettyExpr(c.z)}⟩` : `⟨${prettyExpr(c.x)}, ${prettyExpr(c.y)}⟩`);
+    // a curve shows its equation like a function does (with its label in front if it has one), unless equations are off
+    const eq = `r(t) = ${fz ? `⟨${prettyExpr(c.x)}, ${prettyExpr(c.y)}, ${prettyExpr(c.z)}⟩` : `⟨${prettyExpr(c.x)}, ${prettyExpr(c.y)}⟩`}`, lab = c.label || c.name;
+    const name = lab ? (showEq ? `${lab}: ${eq}` : lab) : nameOf(c, eq, 'Curve');
     if (is3d) data.push({ type: 'scatter3d', mode: 'lines', x: ts.map(t => fx({ t })), y: ts.map(t => fy({ t })), z: ts.map(t => fz ? fz({ t }) : 0), name, line: { color: col, width: 8 }, customdata: ts, hoverinfo: 'none' });
     else data.push({ type: 'scatter', mode: 'lines', x: ts.map(t => fx({ t })), y: ts.map(t => fy({ t })), name, line: { color: col, width: 3 }, customdata: ts, hoverinfo: 'none' });
+    curveOf.set(data.length - 1, { fx, fy, fz });
+    // which way the curve runs (for line integrals): arrowheads along it, on whenever there's a vector field
+    if (c.direction ?? c.arrows ?? hasField) {
+      const at = t => [fx({ t }), fy({ t }), fz ? fz({ t }) : 0];
+      const span = (tr0[1] - tr0[0]), hd = span * 1e-4, marks = [0.2, 0.4, 0.6, 0.8].map(f => tr0[0] + span * f);
+      if (is3d) {
+        const t3 = { type: 'cone', x: [], y: [], z: [], u: [], v: [], w: [], sizemode: 'absolute', sizeref: 0.45, anchor: 'tip', showscale: false, hoverinfo: 'none',
+          colorscale: [[0, col], [1, col]], meta: 'dir', showlegend: false, name: `${name} direction` };
+        for (const t of marks) { const p = at(t), q = at(t + hd), d = q.map((v, k) => v - p[k]), m = Math.hypot(...d) || 1;
+          if (p.some(v => v === null)) continue; t3.x.push(p[0]); t3.y.push(p[1]); t3.z.push(p[2]); t3.u.push(d[0] / m); t3.v.push(d[1] / m); t3.w.push(d[2] / m); }
+        dirTraces.push(t3);
+      } else {
+        const sx = xr[1] - xr[0], sy = (yr || xr)[1] - (yr || xr)[0], X = [], Y = [];
+        for (const t of marks) {
+          const p = at(t), q = at(t + hd); if (p.some(v => v === null) || q.some(v => v === null)) continue;
+          let dx = (q[0] - p[0]) / sx, dy = (q[1] - p[1]) / sy; const m = Math.hypot(dx, dy); if (!m) continue; dx /= m; dy /= m;
+          const L = 0.035, a = 0.5;
+          for (const sg of [1, -1]) { const bx = -dx * Math.cos(a) + sg * dy * Math.sin(a), by = -dy * Math.cos(a) - sg * dx * Math.sin(a); X.push(p[0] + bx * L * sx, p[0]); Y.push(p[1] + by * L * sy, p[1]); }
+          X.push(null); Y.push(null);
+        }
+        dirTraces.push({ type: 'scatter', mode: 'lines', x: X, y: Y, line: { color: col, width: 3 }, hoverinfo: 'none', meta: 'dir', showlegend: false, name: `${name} direction` });
+      }
+    }
   }
+  data.push(...dirTraces);
+  const fieldList = [];
+  fieldsOf(spec).forEach((fd, k) => {
+    const F = fieldFns(fd), col = color(fd), name = fieldName(fd, showEq, k + 1);
+    if (is3d) {
+      const n = Math.max(3, Math.min(10, Number(fd.density) || 5)), zr = asRange(spec.z || spec.zRange, yr || [-5, 5]);
+      const g3 = r => { const st = niceStep((r[1] - r[0]) / n); const v = gridIn(r, st); return v.length ? v : [0]; };
+      const xs = g3(xr), ys = g3(yr || [-5, 5]), zs = F.fz ? g3(zr) : [0];
+      // arrows: a thin shaft and a small head, longer where the field is stronger (sized in screen terms, so all axes look alike)
+      const zr2 = F.fz ? zr : [-1, 1], cell = [xr, yr || [-5, 5], zr2].map(r => (r[1] - r[0]) / n);
+      const op = typeof fd.opacity === 'number' ? fd.opacity : (spec.curves || []).length || (spec.surfaces || []).length ? 0.4 : 1; // see-through when there's a curve or surface to see
+      const cells = []; let max = 0;
+      for (const x of xs) for (const y of ys) for (const z of zs) {
+        const e = { x, y, z }, num = v => (v === null || !Number.isFinite(v) ? 0 : v);
+        const vec = [num(F.fx(e)), num(F.fy(e)), F.fz ? num(F.fz(e)) : 0], nv = vec.map((c, a) => c / cell[a]), m = Math.hypot(...nv);
+        cells.push({ p: [x, y, z], vec, nv, m }); if (m > max) max = m;
+      }
+      const sh = { type: 'scatter3d', mode: 'lines', x: [], y: [], z: [], line: { color: col, width: 4 }, hoverinfo: 'none', meta: 'fieldshaft', showlegend: false, name, opacity: op };
+      const t = { type: 'cone', x: [], y: [], z: [], u: [], v: [], w: [], customdata: [], name, sizemode: 'absolute', sizeref: 0.15, anchor: 'tip', showscale: false, hoverinfo: 'none',
+        colorscale: [[0, col], [1, col]], lighting: { ambient: 1, diffuse: 0.3, specular: 0.1 }, meta: 'field', opacity: op };
+      for (const c of cells) {
+        if (!(c.m > 0)) continue;
+        const L = 0.78 * Math.max(0.28, c.m / max), head = Math.min(0.3, L * 0.5), d = c.nv.map(q => q / c.m);
+        const at = f => c.p.map((q, a) => q + d[a] * f * cell[a]); // f cells along the arrow from its grid point
+        const tail = at(-L / 2), tip = at(L / 2), neck = at(L / 2 - head * 0.85);
+        sh.x.push(tail[0], neck[0], null); sh.y.push(tail[1], neck[1], null); sh.z.push(tail[2], neck[2], null);
+        t.x.push(tip[0]); t.y.push(tip[1]); t.z.push(tip[2]);
+        t.u.push(d[0] * head * cell[0]); t.v.push(d[1] * head * cell[1]); t.w.push(d[2] * head * cell[2]);
+        t.customdata.push([...c.vec, ...c.p]); // the real vector and its point, for hovering
+      }
+      data.push(sh, t);
+    } else {
+      const yy = yr || xr, gap = 42 * 19 / Math.max(6, Math.min(40, Number(fd.density) || 19)), hgt = (Number(spec.height) || 340) - 60;
+      let sx = niceStep((xr[1] - xr[0]) * gap / 760), sy = niceStep((yy[1] - yy[0]) * gap / hgt);
+      if (spec.equalAxes) sx = sy = Math.max(sx, sy);
+      const a = fieldArrows(F, gridIn(xr, sx), gridIn(yy, sy), sx, sy);
+      data.push({ type: 'scatter', mode: 'lines', x: a.x, y: a.y, name, line: { color: col, width: 1.7 }, hoverinfo: 'none', meta: 'field' });
+      Object.defineProperty(data[data.length - 1], '_arrows', { value: a.arrows, enumerable: false });
+    }
+    // hovering an arrow shows its value: off unless the question turns it on
+    const hover = !!(fd.hover ?? spec.hoverVectors ?? spec.vectorHover);
+    fieldList.push({ F, i: data.length - 1, name, col, hover, gap: 42 * 19 / Math.max(6, Math.min(40, Number(fd.density) || 19)), arrows: is3d ? [] : data[data.length - 1]._arrows });
+  });
   if ((spec.points || []).length) {
     const pts = spec.points;
     const num = v => typeof v === 'string' ? graphFn(v, [])({}) : Number(v);
@@ -248,7 +385,8 @@ function buildGraph(spec) {
     else data.push({ ...base, type: 'scatter', x: pts.map(p => num(p.x)), y: pts.map(p => num(p.y)) });
   }
   const g = { data, is3d, xr, yr, zr: asRange(spec.z || spec.zRange, null), interactive, axisFrom: data.length,
-    savePoints: (spec.savePoints ?? spec.pins ?? spec.clickToSave) !== false, fnOf };
+    // a graph that only shows a vector field has nothing to put a point on: points go on functions, curves and surfaces
+    savePoints: (spec.savePoints ?? spec.pins ?? spec.clickToSave) !== false && (!fieldList.length || data.some(t => !['field', 'fieldshaft', 'dir', 'axis'].includes(t.meta))), fnOf, fields: fieldList, curveOf };
   if (!is3d) g.snaps = findSnaps(fns, xr, spec.points || []);
   if (is3d && spec.axes !== false) addAxes3d(g);
   return g;
@@ -484,7 +622,7 @@ async function mountGraph(pre) {
   // legend: one chip per line or surface, click to hide/show it
   const hiddenTr = new Set();
   const buildLegend = () => legend.replaceChildren(...cur.g.data.map((tr, i) => {
-    if (tr.meta === 'axis') return null;
+    if (tr.meta === 'axis' || tr.meta === 'dir' || tr.meta === 'fieldshaft') return null;
     const col = tr.line?.color || (tr.colorscale ? tr.colorscale[1][1] : null) || (Array.isArray(tr.marker?.color) ? tr.marker.color[0] : tr.marker?.color) || '#888';
     const chip = h('button', { type: 'button', class: 'graph-chip' + (hiddenTr.has(i) ? ' off' : ''), title: 'Show / hide' }, h('i', { style: { background: col } }), tr.name);
     chip.onclick = () => { const off = chip.classList.toggle('off'); if (off) hiddenTr.add(i); else hiddenTr.delete(i); Plotly.restyle(plot, { visible: off ? 'legendonly' : true }, [i]); };
@@ -609,6 +747,7 @@ async function mountGraph(pre) {
   let curView = 'free';
   let zf = 1, zoomLocked = false, rebuildQueued = 0, fitOn = false;
   const lockBtn = gBtn('lock', '', () => { if (curView !== 'free') return; zoomLocked = !zoomLocked; setLockTitle(); });
+  lockBtn.classList.add('graph-lock');
   const setLockTitle = () => {
     lockBtn.classList.toggle('on', zoomLocked); lockBtn.setAttribute('aria-pressed', String(zoomLocked));
     lockBtn.disabled = curView !== 'free';
@@ -637,6 +776,8 @@ async function mountGraph(pre) {
     const rng = (key, has, r) => back && !has ? { [`scene.${key}.autorange`]: true } : { [`scene.${key}.range`]: r };
     Plotly.update(plot, { x: pick('x'), y: pick('y'), z: pick('z') }, {
       ...rng('xaxis', !!spec.x, spec2.x), ...rng('yaxis', !!spec.y, spec2.y), ...(spec2.z ? { 'scene.zaxis.range': spec2.z } : { 'scene.zaxis.autorange': true }) }, idx);
+    const cones = g2.data.map((t, k) => t.type === 'cone' ? k : -1).filter(k => k >= 0);
+    if (cones.length) Plotly.restyle(plot, { u: cones.map(k => g2.data[k].u), v: cones.map(k => g2.data[k].v), w: cones.map(k => g2.data[k].w), customdata: cones.map(k => g2.data[k].customdata || null) }, cones);
   };
   const zoom3d = f => {
     if (zoomLocked) { const e = plot.layout.scene.camera.eye; Plotly.relayout(plot, { 'scene.camera.eye': { x: e.x * f, y: e.y * f, z: e.z * f } }); return; }
@@ -651,7 +792,9 @@ async function mountGraph(pre) {
   const VIEWS = { top: { eye: { x: 0, y: 0, z: 1.2 }, up: { x: 0, y: 1, z: 0 } }, front: { eye: { x: 0, y: -1.2, z: 0 }, up: { x: 0, y: 0, z: 1 } }, side: { eye: { x: 1.2, y: 0, z: 0 }, up: { x: 0, y: 0, z: 1 } } };
   const seg = h('div', { class: 'graph-seg', role: 'group', 'aria-label': 'View' });
   // Top / Front / Side: a 2D slice graph (z = c, y = c, x = c) or, with "slice": false, the 3D view locked to that side
-  let sliceOn = (spec.slice ?? spec.slices) !== false;
+  // slicing only means something when there's a surface to cut; without one, Top/Front/Side just turn the graph
+  const canSlice = (spec.surfaces || []).length > 0;
+  let sliceOn = canSlice && (spec.slice ?? spec.slices) !== false;
   const sliceVal = {}, sliceVar = h('span', { class: 'gs-var' }, 'z');
   const sliceIn = h('input', { type: 'text', class: 'ga-in gs-in', 'aria-label': 'Slice value', spellcheck: 'false', title: 'Where to slice. Type a number, or use ↑ ↓' });
   const sliceRange = h('input', { type: 'range', class: 'gs-range', 'aria-label': 'Move the slice', title: 'Drag to move the slice' });
@@ -765,10 +908,10 @@ async function mountGraph(pre) {
   };
   const setView = v => {
     curView = v;
-    seg.querySelectorAll('button[data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+    box.querySelector('.graph-head').querySelectorAll('button[data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === v));
     const V = VIEWS[v];
-    sliceBtn.hidden = !V;
-    if (V && sliceOn) {
+    sliceBtn.hidden = !V || !canSlice;
+    if ((V && sliceOn) || v === 'field') {
       const L = plot._fullLayout.scene;
       sliceRanges = { x: L.xaxis.range.slice(), y: L.yaxis.range.slice(), z: L.zaxis.range.slice() };
       for (const k of ['x', 'y', 'z']) Object.freeze(sliceRanges[k]);
@@ -819,7 +962,9 @@ async function mountGraph(pre) {
   sliceIn.addEventListener('input', () => { clearTimeout(sliceTimer); sliceTimer = setTimeout(readSlice, 300); });
   if (g.is3d) {
     for (const [v, label, title] of [['free', '3D', 'Turn it freely'], ['top', 'Top', 'Lock the view: look down the z-axis (the x–y plane)'],
-      ['front', 'Front', 'Lock the view: look along the y-axis (the x–z plane)'], ['side', 'Side', 'Lock the view: look along the x-axis (the y–z plane)']]) {
+      ['front', 'Front', 'Lock the view: look along the y-axis (the x–z plane)'], ['side', 'Side', 'Lock the view: look along the x-axis (the y–z plane)'],
+      // the Field view is a different kind of view, so it comes after the plain ones
+      ...(spec.fieldView ? [['field', 'Field', 'The gradient field from the top, with the level curve (a slider moves the level)']] : [])]) {
       const b = h('button', { type: 'button', class: 'graph-seg-btn' + (v === 'free' ? ' on' : ''), title, onclick: () => setView(v) }, label);
       b.dataset.v = v; seg.append(b);
     }
@@ -829,6 +974,14 @@ async function mountGraph(pre) {
     box.querySelector('.graph-head').after(sliceBox);
     stageEl.after(holder);
     tools.append(lockBtn, fitBtn);
+    // vector field cones: solid or see-through
+    const coneIdx = g.data.map((t, k) => (t.type === 'cone' && t.meta === 'field') || t.meta === 'fieldshaft' ? k : -1).filter(k => k >= 0);
+    if (coneIdx.length) {
+      let faded = g.data[coneIdx[0]].opacity < 1;
+      const fBtn = gBtn('eye', '', () => { faded = !faded; setF(); Plotly.restyle(plot, { opacity: coneIdx.map(k => faded ? (g.data[k].opacity < 1 ? g.data[k].opacity : 0.4) : 1) }, coneIdx); });
+      const setF = () => { fBtn.classList.toggle('on', faded); fBtn.setAttribute('aria-pressed', String(faded)); fBtn.title = faded ? 'Make the vector field solid' : 'Make the vector field see-through (to see lines inside it)'; };
+      fBtn.classList.add('graph-fade'); setF(); lockBtn.before(fBtn);
+    }
     plot.addEventListener('wheel', e => {
       if (zoomLocked) return;
       e.preventDefault(); e.stopPropagation();
@@ -858,7 +1011,7 @@ async function mountGraph(pre) {
     tip.classList.toggle('snapped', !!hit.snap);
     tipName.replaceChildren(h('i', { style: { background: hit.snap ? 'var(--text)' : hit.col } }), hit.snap || hit.name || '');
     tipXY.textContent = coords;
-    const extra = /[/π]/.test(coords) ? `≈ (${(g.is3d ? [hit.x, hit.y, hit.z] : [hit.x, hit.y]).map(gRound).join(', ')})`
+    const extra = hit.extra ? hit.extra : /[/π]/.test(coords) ? `≈ (${(g.is3d ? [hit.x, hit.y, hit.z] : [hit.x, hit.y]).map(gRound).join(', ')})`
       : typeof hit.t === 'number' && !hit.snap ? `t = ${gRound(hit.t)}` : '';
     tipExtra.textContent = extra; tipExtra.hidden = !extra;
     tip.hidden = false;
@@ -881,7 +1034,15 @@ async function mountGraph(pre) {
       let best = null;
       const consider = (px, py, info, bonus = 0) => { const d = Math.hypot(px - mx, py - my) - bonus; if (d < R && (!best || d < best.d)) best = { d, px, py, ...info }; };
       plot.data.forEach((tr, i) => {
-        if (tr.visible === 'legendonly' || tr.meta === 'axis' || !Array.isArray(tr.x)) return;
+        if (tr.visible === 'legendonly' || tr.meta === 'axis' || tr.meta === 'dir' || tr.meta === 'fieldshaft' || !Array.isArray(tr.x)) return;
+        if (tr.meta === 'field') {
+          const fd = (cur.g.fields || []).find(f => f.i === i);
+          if (fd && fd.hover) for (const [x, y, u, v] of fd.arrows) {
+            const px = xa.l2p(x), py = ya.l2p(y); if (Math.abs(px - mx) > R || Math.abs(py - my) > R) continue;
+            consider(px, py, { x, y, col: fd.col, name: fd.name, extra: vecInfo([u, v]), field: true }, 4);
+          }
+          return;
+        }
         const f = cur.g.fnOf.get(i);
         if (f) { // y = f(x): work it out right where the pointer is, so it never jumps between samples
           const at = k => { const x = xa.p2l(k); if (x < f.dom[0] || x > f.dom[1]) return null; const y = f.fn({ x }); return y === null ? null : { x, y, py: ya.l2p(y) }; };
@@ -898,12 +1059,20 @@ async function mountGraph(pre) {
           for (let k = 0; k < tr.x.length; k++) {
             const x = tr.x[k], y = tr.y[k]; if (typeof x !== 'number' || typeof y !== 'number') continue;
             const px = xa.l2p(x), py = ya.l2p(y); if (Math.abs(px - mx) > R || Math.abs(py - my) > R) continue;
-            consider(px, py, { x, y, col: traceCol(tr, k), name: isPins ? (pins[k]?.name || 'Saved point') : (Array.isArray(tr.text) && tr.text[k]) || tr.name, onLine: !isPins && !markers ? tr.name : undefined,
+            consider(px, py, { x, y, col: traceCol(tr, k), name: isPins ? (pins[k]?.name || 'Saved point') : (Array.isArray(tr.text) && tr.text[k]) || tr.name, onLine: !isPins && !markers ? tr.name : undefined, ci: i,
               t: tr.customdata ? tr.customdata[k] : undefined, pin: isPins ? k : undefined }, markers ? 10 : 0);
           }
         }
       });
-      if (!best || best.pin !== undefined) return best;
+      if (best && typeof best.t === 'number' && !best.extra) {
+        const cv = cur.g.curveOf && cur.g.curveOf.get(best.ci), fd = (cur.g.fields || []).find(f => f.hover);
+        if (cv && fd) {
+          const t = best.t, h = 1e-5, e = { x: best.x, y: best.y };
+          const u = fd.F.fx(e), v = fd.F.fy(e), dx = (cv.fx({ t: t + h }) - cv.fx({ t: t - h })) / (2 * h), dy = (cv.fy({ t: t + h }) - cv.fy({ t: t - h })) / (2 * h);
+          if (u !== null && v !== null && Number.isFinite(dx + dy)) { const r = q => String(gRound(q)).replace('-', '−'); best.extra = `t = ${r(t)}\nF = ⟨${r(u)}, ${r(v)}⟩ · F·r′(t) = ${r(u * dx + v * dy)}`; }
+        }
+      }
+      if (!best || best.pin !== undefined || best.extra) return best;
       // a crossing or intercept right by the pointer wins
       let sb = null, sd = 9;
       for (const s of cur.g.snaps || []) { const d = Math.hypot(xa.l2p(s.x) - mx, ya.l2p(s.y) - my); if (d < sd) { sd = d; sb = s; } }
@@ -939,17 +1108,65 @@ async function mountGraph(pre) {
     });
     plot.addEventListener('mouseleave', () => { mv = null; hideHover(); });
   } else {
+    // the same hover dot as 2D: near a curve (on screen, so it works at any zoom) it snaps to the exact point on it
+    const SNAP = 24;
+    let snapOn = false;
+    const dot3 = q => { Object.assign(cross.dot.style, { left: `${q[0]}px`, top: `${q[1]}px`, borderColor: hit.col }); cross.dot.hidden = false; };
+    const snapCurve = (mx, my) => {
+      const pr = pinProjector(); if (!pr || !cur.g.curveOf) return false;
+      let best = null;
+      for (const [i, f] of cur.g.curveOf) {
+        const tr = plot.data[i]; if (!tr || tr.visible === 'legendonly' || !Array.isArray(tr.customdata)) continue;
+        const ts = tr.customdata, at = t => { const x = f.fx({ t }), y = f.fy({ t }), z = f.fz ? f.fz({ t }) : 0; return x === null || y === null || z === null ? null : { x, y, z }; };
+        let bk = -1, bd = Infinity;
+        for (let k = 0; k < ts.length; k++) {
+          const q = pr({ x: tr.x[k], y: tr.y[k], z: tr.z[k] }); if (!q) continue;
+          const d = (q[0] - mx) ** 2 + (q[1] - my) ** 2; if (d < bd) { bd = d; bk = k; }
+        }
+        if (bk < 0) continue;
+        const lo = ts[Math.max(0, bk - 1)], hi = ts[Math.min(ts.length - 1, bk + 1)];
+        for (let j = 0; j <= 40; j++) { // the exact point between the drawn samples
+          const t = lo + (hi - lo) * j / 40, P = at(t); if (!P) continue;
+          const q = pr(P); if (!q) continue;
+          const d = Math.hypot(q[0] - mx, q[1] - my);
+          if (!best || d < best.d) best = { d, t, ...P, q, i, tr };
+        }
+      }
+      if (!best || best.d > SNAP) return false;
+      hit = { x: best.x, y: best.y, z: best.z, t: best.t, col: traceCol(best.tr), name: best.tr.name, onLine: best.tr.name };
+      dot3(best.q); drawTip(best.q[0], best.q[1]);
+      return true;
+    };
+    plot.addEventListener('mousemove', e => {
+      if (e.buttons) return;
+      const r = plot.getBoundingClientRect(), on = snapCurve(e.clientX - r.left, e.clientY - r.top);
+      if (!on && snapOn) hideHover();
+      snapOn = on;
+    });
+    plot.on('plotly_unhover', () => { if (!snapOn) hideHover(); });
     plot.on('plotly_hover', ev => {
-      if (ev.event && ev.event.buttons) return;
+      if (snapOn || (ev.event && ev.event.buttons)) return; // a curve near the pointer wins
       const p = ev.points && ev.points[0]; if (!p || !plot.isConnected || p.data.meta === 'axis') return;
       const tr = p.data, k = p.pointNumber, isPins = tr.meta === 'pins';
+      let fv = '';
+      if (tr.meta === 'dir') { hideHover(); return; }
+      if (tr.type === 'cone') {
+        const fd = (cur.g.fields || []).find(f => f.i === p.curveNumber);
+        if (!fd || !fd.hover || typeof k !== 'number') { hideHover(); return; }
+        const cd = tr.customdata[k]; fv = vecInfo(cd.slice(0, 3));
+        hit = { x: cd[3], y: cd[4], z: cd[5], col: traceCol(tr, k), name: tr.name, extra: fv, field: true };
+        const e = ev.event || {}, r = plot.getBoundingClientRect();
+        drawTip((e.clientX ?? r.left + r.width / 2) - r.left, (e.clientY ?? r.top + 40) - r.top);
+        return;
+      }
+      if (tr.meta === 'fieldshaft') { hideHover(); return; }
       hit = { x: p.x, y: p.y, z: p.z, col: traceCol(tr, k), name: isPins ? (pins[k]?.name || 'Saved point') : (Array.isArray(tr.text) && typeof k === 'number' && tr.text[k]) || tr.name,
-        t: tr.customdata && typeof k === 'number' ? tr.customdata[k] : undefined, pin: isPins ? k : undefined };
+        t: tr.customdata && typeof k === 'number' ? tr.customdata[k] : undefined, pin: isPins ? k : undefined, extra: fv || undefined };
       const e = ev.event || {}, r = plot.getBoundingClientRect();
+      cross.dot.hidden = true; // surfaces and points keep the plain tooltip
       drawTip((e.clientX ?? r.left + r.width / 2) - r.left, (e.clientY ?? r.top + 40) - r.top);
     });
-    plot.on('plotly_unhover', hideHover);
-    plot.addEventListener('mouseleave', hideHover);
+    plot.addEventListener('mouseleave', () => { snapOn = false; hideHover(); });
   }
 
   // ---- click to save a point (or click a saved one to remove it). Holding to drag or turn never saves. ----
@@ -974,7 +1191,7 @@ async function mountGraph(pre) {
   const onMove = e => { if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) down.moved = true; };
   const onUp = () => {
     const d = down; down = null;
-    if (!d || d.moved || !g.savePoints || !d.hit || !plot.isConnected) return;
+    if (!d || d.moved || !g.savePoints || !d.hit || d.hit.field || !plot.isConnected) return; // reading an arrow never saves it
     if (performance.now() - d.t > (g.is3d ? 300 : 600)) return; // a long press is the start of a drag, not a click
     togglePin(d.hit);
   };
@@ -1023,6 +1240,7 @@ async function mountGraph(pre) {
       const x = num(xIn.value), y = num(yIn.value);
       if (x === null) { bad(xIn, 'Type an x value'); return; }
       if (y === null) { bad(yIn, 'Type a y value'); return; }
+      if (g.fields.length && sel.value === '') { bad(xIn, 'Pick a line to put the point on'); return; } // not loose in a vector field
       if (msg.textContent) return; // something above is wrong (not on the curve, outside the graph)
       if (!inView(x, y)) { bad(xIn, 'That point is outside the graph'); return; }
       addPin(markOn({ x, y }, sel.value === '' ? undefined : Number(sel.value))); redraw();
@@ -1049,9 +1267,37 @@ async function mountGraph(pre) {
       const X = b > a ? gRange(a, b, 1500) : [];
       idx.push(i); xs.push(X); ys.push(X.map(x => f.fn({ x })));
     });
+    const yv = L.yaxis.range, ys2 = yv[1] - yv[0], ylo = fixedY ? yv[0] - ys2 : yv[0], yhi = fixedY ? yv[1] + ys2 : yv[1];
+    for (const fd of cur.g.fields || []) {
+      let sx = niceStep(span * fd.gap / (L.xaxis._length || 760)), sy = niceStep(ys2 * fd.gap / (L.yaxis._length || 300));
+      if (cur.spec.equalAxes) sx = sy = Math.max(sx, sy);
+      const a = fieldArrows(fd.F, gridIn([lo, hi], sx), gridIn([ylo, yhi], sy), sx, sy, [[Math.min(...xr), Math.max(...xr)], [Math.min(...yv), Math.max(...yv)]]);
+      idx.push(fd.i); xs.push(a.x); ys.push(a.y); fd.arrows = a.arrows;
+    }
     if (idx.length) Plotly.restyle(plot, { x: xs, y: ys }, idx);
     cur.g.snaps = findSnaps([...cur.g.fnOf.values()], [lo, hi], cur.spec.points || []);
   };
+  if (!g.is3d && g.fields.length) resample(); // lay the arrows out for the window as drawn
+  // how many arrows (or cones): few, some, lots
+  if (g.fields.length) {
+    const LEVELS = g.is3d ? [3, 5, 7] : [10, 18, 33], TITLES = ['Fewer arrows', 'Some arrows', 'Lots of arrows'];
+    const fds = fieldsOf(spec), given = Number(fds[0] && fds[0].density);
+    let lvl = given ? LEVELS.reduce((b, v, k) => Math.abs(v - given) < Math.abs(LEVELS[b] - given) ? k : b, 0) : 1;
+    const seg2 = h('div', { class: 'gs-speed graph-density', role: 'group', 'aria-label': 'How many arrows' });
+    LEVELS.forEach((v, k) => {
+      const b = h('button', { type: 'button', class: 'gs-speed-btn' + (k === lvl ? ' on' : ''), title: TITLES[k], 'aria-label': TITLES[k] }, icon(`dens${k + 1}`, 16));
+      b.onclick = () => {
+        if (lvl === k) return; lvl = k;
+        seg2.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+        for (const fd of fds) fd.density = v;
+        if (g.is3d) rebuild3d();
+        else { for (const fd of cur.g.fields) fd.gap = 42 * 19 / v; for (const fd of fieldsOf(cur.spec)) fd.density = v; resample(); }
+      };
+      seg2.append(b);
+    });
+    if (given === 0 || !given) for (const fd of fds) if (fd.density === undefined) fd.density = LEVELS[lvl];
+    box.querySelector('.graph-foot').insertBefore(seg2, box.querySelector('.graph-hint'));
+  }
   if (!g.is3d && g.interactive) plot.on('plotly_relayout', ev => { if (Object.keys(ev || {}).some(k => k.startsWith('xaxis') || k.startsWith('yaxis'))) resample(); });
   // swap in a new spec without rebuilding (slices moving): same kind of 2D graph, new lines
   let rev = 0;
@@ -1062,7 +1308,7 @@ async function mountGraph(pre) {
     const next = setRange ? { ...lay, uirevision: `r${++rev}`, xaxis: { ...lay.xaxis, range: g2.xr.slice(), autorange: false },
       yaxis: { ...lay.yaxis, ...(g2.yr ? { range: g2.yr.slice(), autorange: false } : { autorange: true }) } } : lay;
     const traces = g2.data.map((tr, i) => hiddenTr.has(i) ? { ...tr, visible: 'legendonly' } : tr);
-    Plotly.react(plot, [...traces, pinMarkerTrace(pins, false)], next).then(() => { if (g2.interactive && !setRange) resample(); });
+    Plotly.react(plot, [...traces, pinMarkerTrace(pins, false)], next).then(() => { if (g2.fields.length || (g2.interactive && !setRange)) resample(); });
     const tt = box.querySelector(':scope > .graph-head .graph-title'); if (tt) tt.textContent = spec2.title || 'Graph';
     buildLegend(); curveNames();
     return true;

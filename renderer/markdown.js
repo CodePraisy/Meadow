@@ -32,7 +32,7 @@
     const root = tpl.content;
     root.querySelectorAll('script').forEach(s => s.remove());
     if (baseUrl) {
-      root.querySelectorAll('img[src], source[src], iframe[src]').forEach(el => {
+      root.querySelectorAll('img[src], source[src], iframe[src], audio[src]').forEach(el => {
         const src = el.getAttribute('src');
         if (src && !/^([a-z]+:|\/\/|#)/i.test(src)) el.setAttribute('src', new URL(src, baseUrl).href);
       });
@@ -48,6 +48,7 @@
       const m = /language-([\w+#-]+)/.exec(c.className || '');
       c.parentElement.dataset.lang = m ? m[1] : '';
     });
+    if (window.mountAudio) window.mountAudio(root); // audio files become players
     if (window.mountGraphs) window.mountGraphs(root); // ```graph blocks become interactive graphs
     const wrap = document.createElement('div');
     wrap.className = 'markdown';

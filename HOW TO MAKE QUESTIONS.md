@@ -223,6 +223,7 @@ Meadow can draw a graph you can hover, click and (in 3D) turn and zoom, in eithe
 - **The window:** `"x": [-1, 3]` and `"y": [-1, 6]` choose what's visible. Pick the part that matters. 2D graphs stay put unless you add `"interactive": true`, which lets students drag and zoom (most questions don't need it).
 - **Reading points:** hovering shows a point's coordinates and snaps to where two graphs cross or a graph crosses an axis. Near a whole number, a half, a quarter or another common fraction (and π/6, π/4…), it settles lightly on that exact value and shows it as a fraction, like $(1/2, 1/4)$; everywhere else it moves freely. Clicking saves the point; students can **name** it, **recolour** it and remove it, and saved points are kept for next time. Students can also **type a point**: pick a curve, type x and y fills itself in (or type y and x is found on the curve). Each saved point says which line it is on (*on y = x²*), and clicking its numbers lets students change x or y while the point stays on that line. On a graph that doesn't move, points can only be added inside the window. Turn saving off with `"savePoints": false` when it would make the question too easy.
 - **3D views and slices:** **Top**, **Front** and **Side** show a flat 2D slice of the graph at $z = c$, $y = c$ or $x = c$ (level curves from the top, cross-sections from the front and side). A slider moves the slice between two numbers, and **Play** sweeps it from one to the other at one of three speeds (the swap button goes the other way), so students can watch the shape change. The slice graph can be dragged and zoomed to see lines that leave the window, and its lock button makes the window follow, growing to keep the whole slice in sight. Turn **2D Slice** off and the same buttons just turn the 3D graph to that side. Set `"slice": false` to start with that, or `"slice": { "at": 1, "from": -2, "to": 2 }` to choose where it starts and where Play goes. Zooming a 3D graph shows more or less of it; in the turning 3D view the lock button makes zoom move the camera instead. **Reset** puts the angle and zoom back to how the current view (3D, Top, Front or Side) starts; slice and movable 2D graphs reset their window. **Ctrl+R** does the same for the graph under the mouse.
+- **Vector fields:** `"fields": [{ "x": "-y", "y": "x" }]` draws arrows (add `"z"` for a 3D field drawn as 3D arrows), or `{ "grad": "x^2 + y^2" }` for a gradient field; longer arrows mean a stronger field, and the dot buttons under the graph show fewer or more arrows. The arrows always fill the window; add `"interactive": true` if students should drag and zoom it. Points can only go on functions, curves and surfaces, not on the field itself. In 3D, the arrows are see-through when the graph also has a curve, and students can switch that with the eye button (`"opacity": 0.5` on a field sets it yourself). `"hoverVectors": true` lets students point at an arrow to read F, its length and its direction (off by default). On a 3D surface, `"fieldView": true` adds a **Field** button showing the gradient over the level curve (for potential function questions; off by default). For **line integrals**, add a curve (`"curves"`): with a field on the graph, arrows on the curve show which way it runs, and with `hoverVectors` on, pointing at the curve shows t, F and F·r′(t) there.
 - **Hiding the formulas:** `"showEquations": false` labels the graphs *Line 1*, *Line 2*… instead of showing their equations, for "which graph is which?" questions. Give your own names with `"label"`.
 - Formulas use the same syntax as math answers (`x^2`, `sqrt(x)`, `sin(x)`, `e^x`, `pi`). Other options: `"title"`, axis names `"xLabel"` / `"yLabel"` (like `"n"` and `"T(n)"`), `"color"` on any line, `"equalAxes": true`, `"height"`.
 - **In a JSON prompt**, write the line breaks as `\n` and the quotes as `\"`: `"prompt": "Where do they cross?\n\n```graph\n{ \"functions\": [\"x^2\", \"2*x\"] }\n```"`. In a folder bank's `question.md` you can write it exactly as shown above.
@@ -316,6 +317,20 @@ questions/ap-frq/
 | Dark | `#111827` | `#0b1120` | `#e5e9f0` |
 
 For matplotlib plots, save with `transparent=True`. For a dark version, make the axes, ticks and labels light (`#e5e9f0`) and keep the background transparent, rather than using a grey dark style.
+
+### Audio clips (listening questions)
+
+An audio file written like an image becomes a player: good for music theory, language listening, or a spoken passage. Put the file where you'd put an image (next to the `.json` file, or in the question's folder):
+
+```json
+"prompt": "Listen, then name the cadence.\n\n![Excerpt 1](excerpt1.mp3 \"plays: 2\")"
+```
+
+- The text in `[ ]` is the name shown on the player.
+- Without `"plays: N"` students can play, pause and drag through the clip as much as they like.
+- With `"plays: 2"` (any number) the clip plays straight through and can only be started that many times; dots on the player show the plays left.
+- Add `"speed"` (or `"plays: 2, speed"`) to show 0.5×, 1×, 1.5× and 2× speed buttons; they're off unless you ask for them, and the pitch doesn't change.
+- MP3, WAV, OGG, M4A, AAC, FLAC and Opus all work. Clips also work in passages, choices, hints and explanations.
 
 ## 6. Multiple choice and select-all
 

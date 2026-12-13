@@ -101,6 +101,18 @@ Paths are relative to the **question's folder** (folder banks) or to the **folde
 
 Images work in prompts, choices, labels, hints, explanations and notes. An inline question can also set `"dir": "some/folder"` to pick its own base folder for images.
 
+### Audio
+
+An audio file (`.mp3`, `.wav`, `.ogg`, `.m4a`, `.aac`, `.flac`, `.opus`) written like an image becomes a player, found the same way images are (next to the `.json` file, or in the question's folder). Use it for listening questions (music theory, languages) in prompts, passages, choices, hints and explanations:
+
+```markdown
+![Excerpt 1](excerpt1.mp3)               <!-- play, pause and scrub freely -->
+![Excerpt 2](excerpt2.mp3 "plays: 2")    <!-- only 2 plays, straight through, like a listening exam -->
+![Excerpt 3](excerpt3.mp3 "speed")       <!-- adds 0.5× / 1× / 1.5× / 2× buttons -->
+```
+
+The text in `[ ]` is the clip's name on the player. With `"plays: N"` the clip can't be scrubbed, dots show the plays left, and the count lasts while the app is open. Only one clip plays at a time, and leaving the question stops it. Speed buttons are off unless the title says `speed` (they can go with a limit: `"plays: 2, speed"`); the pitch stays the same at every speed. HTML also works: `<audio src="x.mp3" title="Excerpt 1" data-plays="2" data-speed></audio>`.
+
 ### Interactive graphs
 
 Put a ```` ```graph ```` code block in any Markdown (prompt, explanation, hint, notes) and Meadow draws an interactive graph that matches light and dark mode. No image files are needed. The block holds JSON:
@@ -119,19 +131,34 @@ Put a ```` ```graph ```` code block in any Markdown (prompt, explanation, hint, 
 | Field | Meaning |
 |---|---|
 | `functions` | 2D graphs $y = f(x)$: a formula string, or `{ "expr", "label", "color", "domain": [a, b] }` |
-| `curves` | Parametric curves: `{ "x": "cos(t)", "y": "sin(t)", "z": "t/4", "t": [0, 12.57] }` (leave out `z` for 2D) |
-| `surfaces` | 3D surfaces $z = f(x, y)$: `{ "z": "x^2 - y^2", "x": [-2, 2], "y": [-2, 2] }`, optional `color`, `opacity`, `"contours": true` |
+| `curves` | Parametric curves: `{ "x": "cos(t)", "y": "sin(t)", "z": "t/4", "t": [0, 12.57] }` (leave out `z` for 2D), optional `label`, `color`. Their name shows the equation, `r(t) = ⟨cos t, sin t⟩`, with the label in front (`C: r(t) = …`); with `showEquations` off only the label shows (or *Curve 1*). |
+| `surfaces` | 3D surfaces $z = f(x, y)$: `{ "z": "x^2 - y^2", "x": [-2, 2], "y": [-2, 2] }`, optional `color`, `opacity` |
 | `points` | Marked points: `{ "x": 1, "y": 2, "z": 0, "label": "A", "color": "#e11d48" }` (values may be expressions like `"pi/2"`) |
 | `x`, `y`, `z` | Visible window, e.g. `"x": [-3, 3]`. **Choose a window that focuses on the important part** (crossings, peaks, the region being asked about). |
 | `title` | Shown above the graph (Title Case) |
 | `xLabel`, `yLabel`, `zLabel` | Axis names, e.g. `"xLabel": "n", "yLabel": "T(n)"` (default x, y, z) |
-| `showEquations` | `false` hides the formulas (labels become *Line 1*, *Line 2*… unless you give `label`). Use it for "which graph matches…" questions so the graph doesn't give the answer away. Default `true`. |
-| `savePoints` | `false` stops students from clicking to save points. Default `true`: they can click to save a point, name it, recolour it, and it is kept. Turn it off when saving points would make the question too easy. |
-| `interactive` | 2D only. `true` lets students drag and zoom (the curves keep drawing as they move). Default `false`: a 2D graph stays on your window, which is right for most questions. 3D graphs can always be turned and zoomed. |
-| `slice` | 3D only. The **Top / Front / Side** buttons show a flat 2D slice at z = c, y = c or x = c, with a slider and a Play button that sweeps the slice between two numbers (the slice graph can be dragged and zoomed, and its lock makes the window follow the slice). Default `true`; `false` makes those buttons just turn the 3D graph to that side. Give `{ "at": 1, "from": -2, "to": 2 }` to choose where the slice starts and where Play goes (per axis: `{ "z": {…}, "x": {…} }`). Students can switch between the two any time. |
+| `showEquations` | `false` hides the formulas of functions, curves and fields (names become *Line 1*, *Curve 1*, *Field 1*… unless you give `label`). Use it for "which graph matches…" questions so the graph doesn't give the answer away. Default `true`. |
+| `savePoints` | `false` stops students from clicking to save points. Default `true`: they can click to save a point, name it, recolour it, and it is kept. Turn it off when saving points would make the question too easy. Points only go on functions, curves and surfaces, never on a vector field: a graph with only a field has no points at all, and clicking an arrow never saves one. |
+| `interactive` | 2D only. `true` lets students drag and zoom (the curves and field arrows keep drawing to fill the window as they move). Default `false`: a 2D graph stays on your window, which is right for most questions, vector field graphs included. 3D graphs can always be turned and zoomed. |
+| `slice` | 3D graphs with a surface only (without a surface there is no slice: Top, Front and Side just turn the graph). The **Top / Front / Side** buttons show a flat 2D slice at z = c, y = c or x = c, with a slider and a Play button that sweeps the slice between two numbers (the slice graph can be dragged and zoomed, and its lock makes the window follow the slice). Default `true`; `false` makes those buttons just turn the 3D graph to that side. Give `{ "at": 1, "from": -2, "to": 2 }` to choose where the slice starts and where Play goes (per axis: `{ "z": {…}, "x": {…} }`). Students can switch between the two any time. |
+| `fields` | Vector fields, drawn as arrows (in 3D, thin 3D arrows): `[{ "x": "-y", "y": "x" }]`, add `"z"` for a 3D field (`"P"`, `"Q"`, `"R"` also work), or `{ "grad": "x^2 + y^2" }` for a gradient field. Arrows are longer where the field is stronger. The arrows always fill the window; a field graph is fixed unless you add `"interactive": true`. Optional per field: `label`, `color`, `density` (arrows per row; students can also pick fewer / some / lots under the graph), `opacity` (3D arrows; they default to see-through when the graph has a curve or surface, and students can switch it). With a field on the graph, `curves` get arrows showing which way they run (for line integrals; `"direction": false` on a curve hides them), and with `hoverVectors` on, pointing at a 2D curve shows t, F and F·r′(t). |
+| `hoverVectors` | `true` lets students point at an arrow (2D or 3D) to see F, its length \|F\| and its direction. Off by default (or set `"hover": true` on one field). |
+| `fieldView` | 3D only. `true` adds a **Field** button after Side: the gradient of the surface seen from the top, over its level curve, with the slider and Play. Off by default; use it for potential function / gradient questions. |
 | `equalAxes` | `true` keeps x and y on the same scale (circles look round) |
 | `axes` | 3D only: `false` hides the x, y, z axis lines drawn through the origin |
 | `height` | Height in pixels (default 340 for 2D, 440 for 3D) |
+
+**Vector field templates.** Line integral (2D): the curve gets direction arrows, and hovering it shows t, F and F·r′(t):
+
+```graph
+{ "title": "F = ⟨−y, x⟩ on the Unit Circle", "fields": [{ "x": "-y", "y": "x" }], "curves": [{ "x": "cos(t)", "y": "sin(t)", "t": [0, 6.2832], "label": "C" }], "hoverVectors": true, "x": [-2, 2], "y": [-2, 2], "equalAxes": true }
+```
+
+Flux (3D): a surface with the field passing through it (the arrows are see-through so the surface stays visible):
+
+```graph
+{ "title": "F = ⟨x, y, z⟩ Through z = 4 − x² − y²", "surfaces": [{ "z": "4 - x^2 - y^2", "x": [-2, 2], "y": [-2, 2], "opacity": 0.75 }], "fields": [{ "x": "x", "y": "y", "z": "z" }], "hoverVectors": true, "z": [0, 4] }
+```
 
 Formulas use the same syntax as math answers (`x^2`, `sqrt(x)`, `sin(x)`, `e^x`, `pi`). Hovering shows a point's coordinates, snaps to places where two 2D graphs cross or a graph crosses an axis, and settles very lightly on exact x values (whole numbers, halves, quarters, common fractions, π/6, π/4…), shown as fractions. Students can also type a point: give x and y follows the chosen curve, give y and x is found on it. Saved points say which line they are on, and their numbers can be changed (the point stays on its line). A 2D graph that doesn't move only takes points inside its window. In 3D, zooming shows more or less of the surface (a lock button makes it move the camera instead), and a quick click saves a point while holding and dragging turns the graph. A graph is 3D when it has `surfaces`, a curve or point with `z`, or `"3d": true`. Inside a JSON string, write the block with `\n` line breaks: `"prompt": "Where do they cross?\n\n```graph\n{ \"functions\": [\"x^2\", \"2*x\"] }\n```"`.
 

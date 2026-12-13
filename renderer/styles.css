@@ -1330,3 +1330,45 @@ math-field.mf-input[readonly] { opacity: .75; }
 .gp-err { color: var(--danger, #e11d48); font-family: inherit; font-size: 11.5px; margin-left: 4px; white-space: nowrap; }
 .gp-label em { font-style: normal; color: var(--muted); font-size: 11px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
 .graph-btn:disabled { opacity: .35; cursor: not-allowed; background: transparent; }
+
+.graph-tip .gt-t { white-space: pre-line; }
+
+/* how many field arrows: dot grids */
+.graph-density { height: 28px; margin-left: auto; margin-right: 10px; flex: none; }
+.graph-density .gs-speed-btn { width: 32px; }
+.graph-density .gs-speed-btn svg { stroke-width: 3.4; stroke-linecap: round; }
+
+/* audio clips in questions and passages */
+.audio-player { font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif; line-height: 1.3; display: flex; align-items: center; gap: 12px; max-width: 560px; margin: 10px 0; padding: 10px 12px 10px 10px;
+  border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2, transparent); }
+.audio-player .ap-play { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; border: 0; cursor: pointer;
+  background: var(--primary); color: #fff; box-shadow: 0 2px 8px color-mix(in srgb, var(--primary) 35%, transparent); transition: transform .12s, background .12s; }
+.audio-player .ap-play:hover:not(:disabled) { transform: scale(1.06); }
+.audio-player .ap-play svg { fill: currentColor; }
+.audio-player .ap-play:disabled { background: var(--border); color: var(--muted); box-shadow: none; cursor: default; }
+.audio-player .ap-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 7px; }
+.audio-player .ap-top { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.audio-player .ap-label { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.audio-player .ap-time { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; }
+.audio-player .ap-plays { display: inline-flex; gap: 4px; }
+.audio-player .ap-plays i { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--muted); }
+.audio-player .ap-plays i.on { background: var(--primary); border-color: var(--primary); }
+.audio-player .ap-seek { --p: 0%; -webkit-appearance: none; appearance: none; width: 100%; height: 6px; margin: 0; border-radius: 3px; cursor: pointer;
+  background: linear-gradient(90deg, var(--primary) var(--p), color-mix(in srgb, var(--muted) 28%, transparent) var(--p)); }
+.audio-player .ap-seek::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 2px solid var(--primary);
+  opacity: 0; transition: opacity .12s; }
+.audio-player:hover .ap-seek:not(:disabled)::-webkit-slider-thumb, .audio-player .ap-seek:focus-visible::-webkit-slider-thumb { opacity: 1; }
+.audio-player .ap-seek:disabled { cursor: default; }
+.audio-player .ap-btn { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
+.audio-player .ap-btn:hover:not(:disabled) { color: var(--text); background: color-mix(in srgb, var(--muted) 15%, transparent); }
+.audio-player .ap-btn:disabled { opacity: .35; cursor: default; }
+.audio-player.spent { opacity: .75; }
+.audio-player.broken .ap-time { color: var(--danger, #e5484d); }
+/* playback speed (only when the clip turns it on) */
+.audio-player .ap-rate { display: inline-flex; border: 1px solid var(--border); border-radius: 7px; overflow: hidden; height: 22px; flex: none; }
+.audio-player .ap-rate button { border: 0; background: transparent; color: var(--muted); font: 600 11px/1 inherit; font-variant-numeric: tabular-nums; padding: 0 7px; cursor: pointer; }
+.audio-player .ap-rate button + button { border-left: 1px solid var(--border); }
+.audio-player .ap-rate button:hover { color: var(--text); background: color-mix(in srgb, var(--muted) 12%, transparent); }
+.audio-player .ap-rate button.on { color: var(--primary); background: color-mix(in srgb, var(--primary) 14%, transparent); }
+/* light mode: a slightly darker graph area so the lines and arrows stand out from the card */
+html:not([data-theme="dark"]) .graph-stage { background: #eef1f6; }
