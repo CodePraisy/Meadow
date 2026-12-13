@@ -96,12 +96,21 @@ function withPassage(q, body) {
           if (sel && !sel.isCollapsed && text.contains(sel.anchorNode)) highlight();
         }
       }))),
-      clearBtn),
+      clearBtn,
+      h('button', { type: 'button', class: 'btn btn-outline btn-sm passage-close', title: 'Hide the passage', 'aria-label': 'Hide the passage', onclick: () => setOpen(false) }, '×')),
     text);
   pane._highlight = highlight;
   syncClear();
   const bar = h('div', { class: 'passage-resizer', title: 'Drag to resize. Double-click to reset.', role: 'separator', 'aria-orientation': 'vertical' });
-  const wrap = h('div', { class: 'passage-split' }, pane, bar, h('div', { class: 'passage-q' }, ...body.childNodes));
+  const openBtn = h('button', { type: 'button', class: 'btn btn-outline btn-sm passage-open', title: 'Show the passage again', onclick: () => setOpen(true) }, '◧ Show Passage');
+  const wrap = h('div', { class: 'passage-split' }, pane, bar, h('div', { class: 'passage-q' }, openBtn, ...body.childNodes));
+  // the passage can be closed to give the questions the whole width, and opened again
+  function setOpen(on) {
+    wrap.classList.toggle('passage-closed', !on);
+    localStorage.setItem('meadow-passage-closed', on ? '' : '1');
+    if (!on) pane.querySelectorAll('audio').forEach(a => a.pause());
+  }
+  if (localStorage.getItem('meadow-passage-closed')) wrap.classList.add('passage-closed');
   body.classList.add('has-passage');
   body.append(wrap);
   const setSplit = f => { wrap.style.setProperty('--pas', `${Math.round(Math.min(0.75, Math.max(0.25, f)) * 1000) / 10}%`); };

@@ -217,7 +217,7 @@ function attemptScore(bank, key) {
   const p = store.progress(key);
   let earned = 0, max = 0, answered = 0;
   for (const q of bank.questions) {
-    max += q.points;
+    if (!q.bonus) max += q.points; // bonus questions add to earned only, so a test can go past 100%
     const qp = p.questions[q.id];
     if (qp && (qp.submissions.length || qp.draft)) answered++;
     if (qp && qp.best != null) earned += qp.best * q.points;
@@ -373,7 +373,7 @@ function publicBank(bank) {
     referenceSheet: bank.referenceSheet && typeof bank.referenceSheet === 'object' ? String(bank.referenceSheet.title || bank.referenceSheet.name || 'Reference sheet') : bank.referenceSheet, referenceInTest: bank.referenceInTest,
     shuffled: orderedQuestions(bank.id) !== bank.questions,
     questions: orderedQuestions(bank.id).map((q, i) => ({
-      id: q.id, index: i, title: q.title, topic: q.topic, type: q.type, points: q.points, difficulty: q.difficulty,
+      id: q.id, index: i, title: q.title, topic: q.topic, type: q.type, points: q.points, bonus: !!q.bonus, difficulty: q.difficulty,
       mode: q.mode, section: q.section, language: q.code ? q.code.language : null, math: !!(q.text && q.text.blanks.some(b => b.math || b.numeric)), dropdown: !!(q.text && q.text.blanks.every(b => b.choices)), dragLayout: q.drag ? q.drag.layout : null, paceMs: q.paceMs || null
     })),
     summary: summarize(bank),

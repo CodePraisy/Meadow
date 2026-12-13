@@ -221,6 +221,7 @@ Meadow can draw a graph you can hover, click and (in 3D) turn and zoom, in eithe
 - **2D**: `"functions"` for $y = f(x)$, `"curves"` for parametric curves `{ "x": "cos(t)", "y": "sin(t)", "t": [0, 6.28] }`, `"points"` for marked points `{ "x": 1, "y": 2, "label": "A" }`.
 - **3D**: `"surfaces"` for $z = f(x, y)$ (`{ "z": "x^2 - y^2" }`), or curves and points with a `z`. Students drag to turn it and scroll (or use **+** / **−**) to zoom; x, y and z axes are drawn through the origin.
 - **The window:** `"x": [-1, 3]` and `"y": [-1, 6]` choose what's visible. Pick the part that matters. 2D graphs stay put unless you add `"interactive": true`, which lets students drag and zoom (most questions don't need it).
+- **Answer panels:** the *Correct answer* and *Submitted answer* panels leave graphs out of each part's text. Add `"showInAnswer": true` to a graph to repeat it there.
 - **Reading points:** hovering shows a point's coordinates and snaps to where two graphs cross or a graph crosses an axis. Near a whole number, a half, a quarter or another common fraction (and π/6, π/4…), it settles lightly on that exact value and shows it as a fraction, like $(1/2, 1/4)$; everywhere else it moves freely. Clicking saves the point; students can **name** it, **recolour** it and remove it, and saved points are kept for next time. Students can also **type a point**: pick a curve, type x and y fills itself in (or type y and x is found on the curve). Each saved point says which line it is on (*on y = x²*), and clicking its numbers lets students change x or y while the point stays on that line. On a graph that doesn't move, points can only be added inside the window. Turn saving off with `"savePoints": false` when it would make the question too easy.
 - **3D views and slices:** **Top**, **Front** and **Side** show a flat 2D slice of the graph at $z = c$, $y = c$ or $x = c$ (level curves from the top, cross-sections from the front and side). A slider moves the slice between two numbers, and **Play** sweeps it from one to the other at one of three speeds (the swap button goes the other way), so students can watch the shape change. The slice graph can be dragged and zoomed to see lines that leave the window, and its lock button makes the window follow, growing to keep the whole slice in sight. Turn **2D Slice** off and the same buttons just turn the 3D graph to that side. Slices need a surface: a 3D graph with only curves, points or vector fields has no 2D Slice, and the buttons just turn it. Set `"slice": false` to start with that, or `"slice": { "at": 1, "from": -2, "to": 2 }` to choose where it starts and where Play goes. Zooming a 3D graph shows more or less of it; in the turning 3D view the lock button makes zoom move the camera instead. **Reset** puts the angle and zoom back to how the current view (3D, Top, Front or Side) starts; slice and movable 2D graphs reset their window. **Ctrl+R** does the same for the graph under the mouse.
 - **Vector fields:** `"fields": [{ "x": "-y", "y": "x" }]` draws arrows (add `"z"` for a 3D field drawn as 3D arrows), or `{ "grad": "x^2 + y^2" }` for a gradient field; longer arrows mean a stronger field, and the dot buttons under the graph show fewer or more arrows. The arrows always fill the window; add `"interactive": true` if students should drag and zoom it. Points can only go on functions, curves and surfaces, not on the field itself. In 3D, the arrows are see-through when the graph also has a curve, and students can switch that with the eye button (`"opacity": 0.5` on a field sets it yourself). `"hoverVectors": true` lets students point at an arrow to read F, its length and its direction (off by default). On a 3D surface, `"fieldView": true` adds a **Field** button showing the gradient over the level curve (for potential function questions; off by default). For **line integrals**, add a curve (`"curves"`): with a field on the graph, arrows on the curve show which way it runs, and with `hoverVectors` on, pointing at the curve shows t, F and F·r′(t) there.
@@ -466,6 +467,22 @@ A dropdown is a blank where the student picks from a list instead of typing. Giv
 - Dropdowns can sit next to normal type-in boxes in the same question: only blanks with `choices` become dropdowns.
 - Options are plain text (no `$math$`). Each dropdown is worth an equal share unless you give blanks a `weight`.
 
+### Bonus (extra credit)
+
+Add `"bonus": true` to a whole question to make it a **bonus question**. The points you earn on it add to your test score, but its points aren't part of the total, so a test can go past 100% (for example 23/20 = 115%). Bonus questions and parts show a ★ Bonus badge.
+
+### Long questions with many parts
+
+One question can walk through a whole problem in steps, each part with its own kind of answer. Put the parts in `blanks` and mix freely:
+
+- a type-in box (add `"numeric": true` or `"math": true` for numbers and formulas, `"multiline": true` for a written answer),
+- a dropdown (`choices`),
+- a list of options to click (`choices` plus `"list": true`),
+- a select-all list (`choices` plus `"multiple": true`, with `"answer"` as a list of every correct option),
+- boxes to drag into the right order (`"order"`: the items listed in the correct order; Meadow shuffles them).
+
+Each part can be worth its own amount: add `"points": 2` to it. Add `"bonus": true` to a part to make it extra credit (★ Bonus): it adds to the score but not to what the question is out of. If the question has no `points` of its own, it's worth the total of its parts. A part's `label` can have headings, graphs, pictures and audio. Number parts like `**3a.**`, `**3b.**` and put a `### 3 · Title` heading on the first one: the sidebar's **Sections · Parts** map groups them into section 3, shows its title on hover and each section's points (grey = not tried yet, plain = tried but no points, yellow = some, green = all). Clicking a square or a section number jumps there. When the parts are long, each one shows the question first and the answer box underneath.
+
 ## 8. Click-and-drag questions
 
 Students drag items with the mouse, or click an item and then click where it goes. There are four kinds. Use `"type": "drag"` (or the more specific names below); Meadow works out the kind from the fields you give.
@@ -566,6 +583,8 @@ A question's own `passage` wins over its section's.
 
 **What students can do with it:**
 
+- **Zoom out** (Ctrl −) and a passage question spreads across the whole window, so more passage and question fit side by side.
+- **Close**: the × in the passage bar hides it so the question gets the full width; *Show passage* brings it back.
 - **Resize**: drag the divider between the passage and the question (double-click it to go back to half and half). The passage reaches down to the bottom of the window and scrolls by itself when it is long, so the question stays in view.
 - **Highlight**: select text and click **Highlight** (or press **Ctrl+Shift+H**). Pick **yellow, green, blue or pink** from the dots; clicking a dot while text is selected highlights it in that colour, and highlighting over an existing highlight recolours it.
 - **Unhighlight part of it**: pick the **⌫ eraser**, select the highlighted words to remove, and only those words lose their highlight. Clicking a highlight removes all of it, and **Clear all** removes every highlight in the passage.

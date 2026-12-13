@@ -1329,19 +1329,36 @@ function mountGraphs(root) {
   (root || document).querySelectorAll('pre[data-lang="graph"]').forEach(pre => { mountGraph(pre); });
 }
 
-// re-colour every graph when the theme changes (keeps the view, zoom and saved points)
+// re-colour graphs when the theme changes (keeps the view, zoom and saved points).
+// Only graphs on screen are redrawn right away, one per frame; the rest update when scrolled into view,
+// so switching themes on a long question with many graphs doesn't freeze the window.
+function recolourGraph(box) {
+  box._themeDirty = false;
+  const plot = box.querySelector('.graph-plot');
+  if (!box._graph || !plot || !plot.data || !plot.layout || !box.isConnected) return;
+  const { spec, g } = box._graph;
+  const lay = graphLayout(spec, g);
+  const old = plot.layout;
+  if (g.is3d && old.scene) { lay.scene.camera = old.scene.camera; lay.scene.dragmode = old.scene.dragmode; lay.scene.annotations = []; }
+  else { if (old.xaxis) lay.xaxis.range = old.xaxis.range; if (old.yaxis) lay.yaxis.range = old.yaxis.range; lay.annotations = []; }
+  Plotly.react(plot, plot.data, lay).then(() => axisStyle(plot));
+}
+const themeWatch = 'IntersectionObserver' in window ? new IntersectionObserver(entries => {
+  for (const en of entries) if (en.isIntersecting) { themeWatch.unobserve(en.target); if (en.target._themeDirty) requestAnimationFrame(() => recolourGraph(en.target)); }
+}, { rootMargin: '300px 0px' }) : null;
 function refreshGraphThemes() {
   if (!window.Plotly) return;
+  const now = [];
   document.querySelectorAll('.graph-box').forEach(box => {
-    const plot = box.querySelector('.graph-plot');
-    if (!box._graph || !plot || !plot.data || !plot.layout) return;
-    const { spec, g } = box._graph;
-    const lay = graphLayout(spec, g);
-    const old = plot.layout;
-    if (g.is3d && old.scene) { lay.scene.camera = old.scene.camera; lay.scene.dragmode = old.scene.dragmode; lay.scene.annotations = []; }
-    else { if (old.xaxis) lay.xaxis.range = old.xaxis.range; if (old.yaxis) lay.yaxis.range = old.yaxis.range; lay.annotations = []; }
-    Plotly.react(plot, plot.data, lay).then(() => axisStyle(plot));
+    if (!box._graph) return;
+    const r = box.getBoundingClientRect();
+    const visible = box.offsetParent !== null && r.bottom > -100 && r.top < innerHeight + 100;
+    box._themeDirty = true;
+    if (visible || !themeWatch) now.push(box);
+    else themeWatch.observe(box);
   });
+  const next = () => { const box = now.shift(); if (!box) return; recolourGraph(box); requestAnimationFrame(next); };
+  requestAnimationFrame(next);
 }
 
 // load the graph library in the background once the app has settled, so the first graph opens quickly

@@ -65,7 +65,7 @@ function collect(bank, progress, mode, locked) {
       correctAnswer: locked ? null : grade.correctAnswer(q)
     };
   });
-  const total = bank.questions.reduce((s, q) => s + q.points, 0);
+  const total = bank.questions.reduce((s, q) => s + (q.bonus ? 0 : q.points), 0);
   const earned = locked ? null : r2(bank.questions.reduce((s, q) => s + ((progress.questions[q.id]?.best) || 0) * q.points, 0));
   return {
     app: 'Meadow',

@@ -42,9 +42,11 @@ A record of the conversation that built Meadow, so work can pick up without the 
   - Blue header ("Question N · title", topic badge, points badge).
   - The prompt in Markdown with KaTeX math, highlighted code blocks, images, audio clips (styled player, optional play limit and speed buttons) and ```` ```graph ```` blocks (renderer/graph.js: 2D/3D graphs, slices, vector fields, saved points).
   - Answer area, then a footer with **Save & Grade** (blue) and **Save only** (grey), or just **Save** for save-only questions, plus an attempt count.
-  - Grey **Correct answer** card.
+  - Answer parts (renderer/app.js `buildText`): type-in, number, formula, dropdown, choice list (`list`), select-all (`multiple`), drag-into-order (`order`); long labels stack the response under the question. Parts can have their own `points` and `bonus`.
+  - Grey **Correct answer** card (collapsible, open by default). Answer panels drop ```` ```graph ```` blocks from part labels unless the graph sets `showInAnswer`.
   - **Submitted answer N** cards: timestamp, score badge, Hide/Show, "Score: x/y (z%)", and Test Results as expandable rows (✓/✗ [pts/max] name, ms, message, output, and expected-vs-actual for output-comparison tests).
-  - Sidebar: Prev/Next, type, grading mode, best score, submissions, Show hint, Show correct answer, Shuffle choices, All questions, Reset question, and a notes list.
+  - In submission cards each part's question is an outlined button and its heading a button: they scroll back to that part or section (`jumpToPart`).
+  - Sidebar (scrolls on its own, scrollbar fades in on hover): Prev/Next, type, grading mode, best score, submissions, Show hint, Show correct answer, Shuffle choices, All questions, Reset question, a notes list, and for questions with 3+ parts a collapsible **Sections · Parts** map (`partsNav`: section chips with a square per part, grey = not tried, red = wrong, green = right, ★ = bonus; points per section; 4+ parts take a full row).
 - **Coding:** one Monaco editor per workspace file that grows with its content, a per-file **Reset file** button, read-only files, a note shown above each file, and a **Run** panel (stdin box, console, exit code and time). Drafts autosave.
 - **Notes:** a Notes page (filter, + Add files, + Add folder, remove linked items) and a resizable side panel (Ctrl+B). Markdown, PDF (Chromium viewer), images, HTML, text and code display in the app; everything else opens externally.
 - **Themes:** light/dark via the ☾/☀ button, View menu or Ctrl+Shift+L. The default follows Windows, the choice is saved, and Monaco switches between `vs` and `vs-dark`.

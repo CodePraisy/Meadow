@@ -143,6 +143,19 @@ function normalizeMcq(info, defaults = {}) {
   };
 }
 
+// shown order for a drag part: a stable shuffle that never starts already solved
+function shuffleOrder(items) {
+  const a = items.slice();
+  let seed = [...items.join('|')].reduce((x, c) => (x * 31 + c.charCodeAt(0)) >>> 0, 7);
+  const rnd = () => (seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296;
+  for (let k = 0; k < 4; k++) {
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    if (a.some((x, i) => x !== items[i])) break;
+  }
+  if (a.every((x, i) => x === items[i])) a.reverse();
+  return a;
+}
+
 function normalizeBlank(b, i) {
   const o = typeof b === 'string' ? { answers: [b] } : { ...b };
   const answers = asArray(o.answers ?? o.answer ?? o.correct).filter(a => typeof a !== 'boolean').map(String);
@@ -186,6 +199,10 @@ function normalizeBlank(b, i) {
     placeholder: o.placeholder ?? '',
     multiline: !choices && !!o.multiline,
     choices,
+    list: !!choices && !!(o.list || o.multiple), // choices shown as a list of buttons instead of a dropdown
+    multiple: !!choices && !!o.multiple,
+    bonus: !!o.bonus, // extra credit: adds to the score but not to the points it's out of          // select-all: tick every correct choice
+    order: Array.isArray(o.order) && o.order.length > 1 ? o.order.map(String) : null, // drag into the right order (listed correct)
     rows: o.rows || 6,
     width: o.width || null,
     answers,
@@ -196,7 +213,7 @@ function normalizeBlank(b, i) {
     math,
     weight: Number(o.weight ?? o.points ?? 1),
     display: o.display ?? null,
-    gradable: answers.length > 0 || !!o.regex || (!!numeric && Number.isFinite(numeric.value))
+    gradable: (Array.isArray(o.order) && o.order.length > 1) || answers.length > 0 || !!o.regex || (!!numeric && Number.isFinite(numeric.value))
   };
 }
 
@@ -469,6 +486,7 @@ function loadQuestion(entry, root, index, section, defaults = {}) {
     type,
     prompt: prompt || '',
     baseDir: dir || root,
+    bonus: !!(info.bonus || info.extraCredit), // a bonus question adds to the test score but not to the total it's out of
     points: Number(info.points ?? (type === 'code' ? 10 : 1)),
     maxAttempts: info.maxAttempts ? Number(info.maxAttempts) : null,
     explanation: info.explanation || info.feedback || '',
@@ -506,7 +524,12 @@ function loadQuestion(entry, root, index, section, defaults = {}) {
     q.text = { blanks: q.frq.parts.map((pt, i) => normalizeBlank({ id: pt.id, label: `**${pt.label}** ${pt.prompt}`, multiline: true, rows: pt.rows, placeholder: 'Write your response…' }, i)), gradable: false };
     if (info.points === undefined) q.points = q.frq.total;
   }
-  else if (type === 'text') q.text = normalizeText(info);
+  else if (type === 'text') {
+    q.text = normalizeText(info);
+    // parts with their own "points": the question is worth their sum unless it sets "points" itself
+    if (info.points === undefined && q.text.blanks.length > 1 && (info.blanks || []).some(b => b && typeof b === 'object' && (b.points !== undefined || b.weight !== undefined)))
+      q.points = Math.round(q.text.blanks.reduce((t, b) => t + (b.bonus ? 0 : b.weight), 0) * 100) / 100;
+  }
   else if (type === 'drag') q.drag = normalizeDrag(info, defaults);
   else q.code = normalizeCode(info, dir);
 
@@ -673,12 +696,12 @@ function publicQuestion(q) {
     type: q.type, prompt: q.prompt, baseUrl: pathToFileURL(q.baseDir + path.sep).href,
     passage: q.passage || null, passageTitle: q.passageTitle || null, passageLineNumbers: !!q.passageLineNumbers,
     passageBaseUrl: q.passage ? pathToFileURL((q.passageBaseDir || q.baseDir) + path.sep).href : null,
-    points: q.points, maxAttempts: q.maxAttempts, mode: q.mode, hint: q.hint, reveal: q.reveal, paceMs: q.paceMs || null, paceSource: q.paceSource, calculator: q.calculator || null,
+    points: q.points, bonus: q.bonus, maxAttempts: q.maxAttempts, mode: q.mode, hint: q.hint, reveal: q.reveal, paceMs: q.paceMs || null, paceSource: q.paceSource, calculator: q.calculator || null,
     frq: q.frq ? { total: q.frq.total, parts: q.frq.parts.map(p => ({ id: p.id, label: p.label, points: p.points })) } : null,
     hasAnswer: !!(q.frq ||q.referenceAnswer || q.explanation || (q.mcq && q.mcq.gradable) || (q.text && q.text.gradable) || (q.drag && q.drag.gradable) || (q.code && Object.keys(q.code.solution).length))
   };
   if (q.mcq) base.mcq = { multiple: q.mcq.multiple, partialCredit: q.mcq.partialCredit, shuffle: q.mcq.shuffle, choices: q.mcq.choices.map(c => ({ id: c.id, text: c.text })) };
-  if (q.text) base.text = { blanks: q.text.blanks.map(b => ({ id: b.id, label: b.label, suffix: b.suffix, placeholder: b.placeholder, multiline: b.multiline, rows: b.rows, width: b.width, numeric: !!b.numeric, math: b.math ? { vars: b.math.vars } : null, choices: b.choices })) };
+  if (q.text) base.text = { blanks: q.text.blanks.map(b => ({ id: b.id, label: b.label, suffix: b.suffix, placeholder: b.placeholder, multiline: b.multiline, rows: b.rows, width: b.width, numeric: !!b.numeric, math: b.math ? { vars: b.math.vars } : null, choices: b.choices, list: b.list, multiple: b.multiple, weight: b.weight, bonus: b.bonus, order: b.order ? shuffleOrder(b.order) : null })) };
   if (q.drag) {
     const d = q.drag;
     let shown = seededShuffle(d.items, `${q.id}|${q.title}`);

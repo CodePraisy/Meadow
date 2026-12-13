@@ -21,6 +21,12 @@ function normText(s, blank) {
 }
 
 function checkBlank(blank, value) {
+  if (blank.order) return Array.isArray(value) && value.length === blank.order.length && value.every((v, i) => v === blank.order[i]);
+  if (blank.multiple) { // select-all part: the ticked set must match the key exactly
+    const got = new Set(Array.isArray(value) ? value : value ? [value] : []);
+    const key = new Set(blank.answers);
+    return got.size > 0 && got.size === key.size && [...key].every(a => got.has(a));
+  }
   const raw = String(value ?? '');
   if (!raw.trim()) return false;
   if (blank.math) {
@@ -69,7 +75,7 @@ function gradeText(q, answer) {
   let total = 0, got = 0;
   const blanks = q.text.blanks.map(b => {
     const ok = checkBlank(b, values[b.id]);
-    total += b.weight;
+    if (!b.bonus) total += b.weight; // bonus parts can push the question past 100%
     if (ok) got += b.weight;
     return { id: b.id, correct: ok };
   });
@@ -186,7 +192,7 @@ function correctAnswer(q) {
       const num = b.display == null && b.answers[0] == null && b.numeric && Number.isFinite(b.numeric.value) ? numericKey(b.numeric) : null;
       return {
         id: b.id, label: b.label, math: !!b.math, numeric: !!num,
-        answer: num ? num.text : b.display ?? (b.answers[0] ?? (b.numeric ? String(b.numeric.value) : (b.regex ? `pattern: ${b.regex}` : ''))),
+        answer: num ? num.text : b.display ?? (b.order ? b.order.join(' → ') : b.multiple ? b.answers.join(' · ') : b.answers[0] ?? (b.numeric ? String(b.numeric.value) : (b.regex ? `pattern: ${b.regex}` : ''))),
         approx: num ? num.approx : undefined
       };
     });

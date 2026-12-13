@@ -26,6 +26,9 @@ const view = $('#view');
 const fmt = n => (Math.round(n * 100) / 100).toString();
 const pct = s => `${Math.round((s || 0) * 100)}%`;
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+// the window itself never scrolls (only the panes inside it), so the top bar always stays put
+window.addEventListener('scroll', () => { if (window.scrollY || window.scrollX) window.scrollTo(0, 0); });
+document.addEventListener('scroll', e => { const r = document.scrollingElement; if (e.target === document && r && (r.scrollTop || r.scrollLeft)) { r.scrollTop = 0; r.scrollLeft = 0; } }, true);
 const LANG_BY_EXT = { java: 'java', py: 'python', js: 'javascript', mjs: 'javascript', c: 'c', h: 'c', cpp: 'cpp', cc: 'cpp', hpp: 'cpp', json: 'json', md: 'markdown', txt: 'plaintext', csv: 'plaintext', html: 'html', css: 'css', sql: 'sql', xml: 'xml' };
 const langOf = name => LANG_BY_EXT[(name.split('.').pop() || '').toLowerCase()] || 'plaintext';
 
@@ -852,7 +855,7 @@ async function showOverview() {
   const sums = Object.fromEntries(b.summary.map(s => [s.id, s]));
   const showSc = scoresVisible();
   const locked = isLocked();
-  const totalPts = b.questions.reduce((s, q) => s + q.points, 0);
+  const totalPts = b.questions.reduce((s, q) => s + (q.bonus ? 0 : q.points), 0);
   const earned = b.questions.reduce((s, q) => s + (sums[q.id]?.best || 0) * q.points, 0);
   const answered = b.summary.filter(s => s.status !== 'unanswered').length;
   const firstOpen = b.questions.find(q => !sums[q.id] || sums[q.id].best === null || sums[q.id].best < 1) || b.questions[0];
@@ -864,14 +867,14 @@ async function showOverview() {
     const typeLabel = q.type === 'code' ? (q.language || 'code') : q.type === 'mcq' ? 'choice' : q.type === 'drag' ? ({ list: 'order', parsons: 'order', match: 'match', buckets: 'groups' }[q.dragLayout] || 'drag') : q.dropdown ? 'dropdown' : q.math ? 'math' : 'text';
     rows.push(h('tr', { class: 'q-row' + (testNotStarted() ? ' disabled' : ''), onclick: () => showQuestion(q.id) },
       h('td', { class: 'num' }, `Q${q.index + 1}`),
-      h('td', null, h('a', { href: '#', onclick: e => e.preventDefault() }, q.title), sums[q.id]?.flagged ? h('span', { class: 'flag-mark', title: 'Flagged for review' }, icon('flag', 14)) : null),
+      h('td', null, h('a', { href: '#', onclick: e => e.preventDefault() }, q.title), q.bonus ? h('span', { class: 'bonus-badge', title: 'Bonus: adds to your score but not to the total' }, '★ Bonus') : null, sums[q.id]?.flagged ? h('span', { class: 'flag-mark', title: 'Flagged for review' }, icon('flag', 14)) : null),
       h('td', null, h('span', { class: `type-chip ${q.type}` }, typeLabel), q.mode === 'save' ? h('span', { class: 'muted small' }, '  save only') : null),
       h('td', { class: 'muted small' }, q.topic || ''),
       h('td', null, diffBadge(q.difficulty, { compact: true })),
       h('td', null, showSc ? statusCell(sums[q.id]) : statusCell(sums[q.id] && { ...sums[q.id], status: sums[q.id].status === 'graded' ? 'saved' : sums[q.id].status })),
       h('td', { class: 'right small nowrap ' + (paceOn() && q.paceMs && (sums[q.id]?.timeMs || 0) > paceTarget(q) ? 'pace-over' : 'muted'), title: paceOn() && q.paceMs ? paceTip(q) : null },
         sums[q.id]?.timeMs >= 1000 ? fmtSpent(sums[q.id].timeMs) : '—', paceOn() && q.paceMs ? h('span', { class: 'muted' }, ` / ${fmtSpent(paceTarget(q))}`) : null),
-      h('td', { class: 'right' }, showSc ? `${fmt((sums[q.id]?.best || 0) * q.points)}/${q.points}` : `—/${q.points}`)
+      h('td', { class: 'right' }, q.bonus ? h('span', { class: 'bonus-pts', title: 'Bonus: adds to your score, not to the total' }, '★ +', showSc ? fmt((sums[q.id]?.best || 0) * q.points) : '—', h('span', { class: 'bonus-of' }, `/${q.points}`)) : showSc ? h('span', { class: 'pts-cell ' + ptsState(sums[q.id]) }, `${fmt((sums[q.id]?.best || 0) * q.points)}/${q.points}`) : `—/${q.points}`)
     ));
   }
 
@@ -1026,9 +1029,67 @@ function buildMcq(q, draft) {
   return area;
 }
 
+// answer panels repeat each part's label without its graphs, unless a graph sets "showInAnswer": true
+function answerLabel(label) {
+  return String(label).replace(/\n*```graph\s*\n([\s\S]*?)```\n*/g, (all, body) => /"showInAnswer"\s*:\s*true/.test(body) ? all : '\n\n').trim();
+}
+
 function buildText(q, draft) {
   const vals = draft?.values || {};
-  return h('div', { class: 'answer-area' + (q.text.blanks.every(b => b.choices) ? ' dd-grid' : '') }, q.text.blanks.map(b => {
+  // a long part (heading, graph, several lines) puts its response under the question instead of beside it
+  const isLong = b => /\n|```|<|!\[/.test(b.label || '') || (b.label || '').length > 90 || b.list || b.order;
+  const stacked = q.text.blanks.some(isLong);
+  return h('div', { class: 'answer-area' + (!stacked && q.text.blanks.every(b => b.choices) ? ' dd-grid' : '') }, q.text.blanks.map(b => {
+    const st = (stacked && !b.multiline ? ' stacked' : '') + (b.bonus ? ' bonus-part' : '');
+    if (b.order) {
+      const saved = Array.isArray(vals[b.id]) && vals[b.id].length === b.order.length && vals[b.id].every(x => b.order.includes(x)) ? vals[b.id] : b.order;
+      const list = h('div', { class: 'blank-order', 'data-blank': b.id });
+      let dragging = null;
+      const row = text => {
+        const r = h('div', { class: 'bo-item', draggable: 'true', 'data-v': text },
+          h('span', { class: 'bo-grip', 'aria-hidden': 'true' }, '⋮⋮'),
+          h('span', { class: 'bo-n' }),
+          h('div', { class: 'bo-text' }, md(text, q.baseUrl)),
+          h('button', { type: 'button', class: 'btn btn-link btn-sm bo-move', title: 'Move up', onclick: () => { if (r.previousElementSibling) { list.insertBefore(r, r.previousElementSibling); changed(); } } }, '▲'),
+          h('button', { type: 'button', class: 'btn btn-link btn-sm bo-move', title: 'Move down', onclick: () => { if (r.nextElementSibling) { list.insertBefore(r.nextElementSibling, r); changed(); } } }, '▼'));
+        r.addEventListener('dragstart', e => { dragging = r; r.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', ''); });
+        r.addEventListener('dragend', () => { r.classList.remove('dragging'); dragging = null; changed(); });
+        return r;
+      };
+      const changed = () => { list.querySelectorAll('.bo-n').forEach((n, i) => { n.textContent = i + 1; }); saveDraftSoon(); };
+      list.addEventListener('dragover', e => {
+        if (!dragging) return;
+        e.preventDefault();
+        const after = [...list.children].find(c => c !== dragging && e.clientY < c.getBoundingClientRect().top + c.offsetHeight / 2);
+        if (after) list.insertBefore(dragging, after); else list.append(dragging);
+      });
+      saved.forEach(t => list.append(row(t)));
+      list.querySelectorAll('.bo-n').forEach((n, i) => { n.textContent = i + 1; });
+      Object.defineProperty(list, 'value', { get: () => [...list.children].map(c => c.dataset.v) });
+      return h('div', { class: 'blank' + st },
+        b.label ? h('label', { class: 'blabel' }, md(b.label, q.baseUrl)) : null,
+        h('div', { class: 'muted small' }, 'Drag into the right order (or use the arrows).'),
+        list,
+        h('span', { class: 'mark', 'data-mark': b.id }));
+    }
+    if (b.choices && b.list) {
+      const cur = new Set([].concat(vals[b.id] ?? []));
+      const name = `bl-${q.id}-${b.id}`;
+      const group = h('div', { class: 'blank-list', 'data-blank': b.id, role: b.multiple ? 'group' : 'radiogroup' },
+        b.choices.map((c, i) => h('label', { class: 'choice' },
+          h('input', { type: b.multiple ? 'checkbox' : 'radio', name, value: c, checked: cur.has(c), onchange: saveDraftSoon }),
+          h('span', { class: 'letter' }, `(${LETTERS[i].toLowerCase()})`),
+          h('div', { class: 'ctext' }, md(c, q.baseUrl)))));
+      Object.defineProperty(group, 'value', { get: () => {
+        const on = [...group.querySelectorAll('input:checked')].map(x => x.value);
+        return b.multiple ? on : (on[0] ?? '');
+      } });
+      return h('div', { class: 'blank' + st },
+        b.label ? h('label', { class: 'blabel' }, md(b.label, q.baseUrl)) : null,
+        b.multiple ? h('div', { class: 'muted small' }, 'Select all that apply.') : null,
+        group,
+        h('span', { class: 'mark', 'data-mark': b.id }));
+    }
     if (b.choices) {
       const cur = vals[b.id] ?? '';
       const sel = h('select', { 'data-blank': b.id, 'aria-label': b.label || 'Answer' },
@@ -1038,7 +1099,7 @@ function buildText(q, draft) {
       const holder = h('span', { class: 'dd-holder' }, sel);
       fancySelect(sel);
       holder.querySelector('.fselect').classList.add('dd-select');
-      return h('div', { class: 'blank dropdown' },
+      return h('div', { class: 'blank dropdown' + st },
         h('label', { class: 'blabel' }, b.label ? md(b.label, q.baseUrl) : ''),
         holder,
         h('span', { class: 'dd-suffix' }, b.suffix ? md(b.suffix, q.baseUrl) : ''),
@@ -1053,7 +1114,7 @@ function buildText(q, draft) {
     const isMath = (b.math || b.numeric) && !b.multiline; // only number and formula boxes are math editors
     const wrapField = isMath ? h('span', { class: 'mf-wrap' }, field) : field;
     if (isMath) mountMathField(field, () => doSubmit(q.mode === 'grade'));
-    return h('div', { class: 'blank' + (b.multiline ? ' multiline' : '') },
+    return h('div', { class: 'blank' + (b.multiline ? ' multiline' : '') + st },
       b.label ? h('label', { class: 'blabel' }, md(b.label, q.baseUrl)) : null,
       wrapField,
       b.suffix ? h('span', null, b.suffix) : null,
@@ -1237,6 +1298,7 @@ async function showQuestion(qid) {
       diffBadge(q.difficulty),
       q.topic ? h('span', { class: 'badge', style: { background: 'rgba(255,255,255,.18)' } }, q.topic) : null,
       h('span', { class: 'badge', style: { background: 'rgba(255,255,255,.18)' } }, `${q.points} pt${q.points === 1 ? '' : 's'}`),
+      q.bonus ? h('span', { class: 'bonus-badge', title: 'Bonus question: adds to your score but not to the total, so you can go past 100%' }, '★ Bonus') : null,
       h('button', { class: 'flag-btn', id: 'flagBtn', type: 'button', onclick: () => toggleFlag() })
     ),
     withPassage(q, h('div', { class: 'card-body question-body' },
@@ -1250,7 +1312,7 @@ async function showQuestion(qid) {
   );
 
   view.innerHTML = '';
-  view.append(h('div', { class: 'container' }, h('div', { class: 'row' },
+  view.append(h('div', { class: 'container' + (q.passage ? ' wide' : '') }, h('div', { class: 'row' },
     h('div', { class: 'col-main' }, qcard, h('div', { id: 'answerSlot' }), h('div', { id: 'subsSlot' })),
     h('div', { class: 'col-side', id: 'sideSlot' })
   )));
@@ -1358,7 +1420,128 @@ function renderQuestionState() {
     h('div', { class: 'muted small', style: { padding: '0 4px' } },
       h('kbd', null, 'Ctrl+Enter'), ' grade  ', h('kbd', null, 'Ctrl+S'), ' save', q.type === 'code' && q.code.canRun ? ['  ', h('kbd', null, "Ctrl+'"), ' run'] : null)
   );
+  const pn = partsNav(q, st);
+  if (pn) side.firstChild.after(pn);
   if (state.hintShown) showHintBox();
+}
+
+// Parts map for long multi-part questions: one tile per part, green ✓ / red ✗ from the latest graded
+// submission, filled once answered. Click a tile to jump to that part and fix it.
+// points colour: grey = not tried yet, plain = tried but 0, yellow = partly right, green = full marks
+function ptsState(sum) {
+  if (!sum || sum.best === null || sum.best === undefined || sum.status === 'unanswered') return 'none';
+  return sum.best >= 1 - 1e-9 ? 'full' : sum.best > 0 ? 'part' : 'zero';
+}
+
+function partsNav(q, st) {
+  if (q.type !== 'text' || !q.text || q.text.blanks.length < 3 || q.frq) return null;
+  const last = st.submissions.find(x => x.graded && x.blanks);
+  const shown = last && (last.liveGraded || scoresVisible() || revealedSubs.has(last.id));
+  const marks = shown ? Object.fromEntries(last.blanks.map(b => [b.id, b.correct])) : {};
+  // a part left empty in that submission counts as not attempted (grey), not as wrong
+  const triedIn = id => { const v = last?.answer?.values?.[id]; return Array.isArray(v) ? v.length > 0 : String(v ?? '').trim() !== ''; };
+  const nameOf = (b, i) => (String(b.label || '').match(/\*\*\s*(\d+\s*[a-z]?)\s*[.)]?\s*\*\*/i) || [])[1]?.replace(/\s+/g, '') || String(i + 1);
+  const plain = t => String(t || '').replace(/```[\s\S]*?```/g, '').replace(/[#*_`>$\\]/g, '').replace(/\s+/g, ' ').trim().slice(0, 110);
+  const filled = id => { const el = $(`#view [data-blank="${id}"]`); const v = el ? el.value : ''; return Array.isArray(v) ? v.length > 0 : String(v ?? '').trim() !== ''; };
+  const totalW = q.text.blanks.reduce((t, b) => t + (b.bonus ? 0 : (b.weight ?? 1)), 0) || 1;
+  const ptsOf = b => { const p = (q.points || 0) * (b.weight ?? 1) / totalW; return Math.round(p * 100) / 100; };
+  const ptsText = (b, m) => { const p = ptsOf(b); return m === 'ok' ? `${p}/${p}` : m === 'bad' || m === 'skip' ? `0/${p}` : `${p} pt${p === 1 ? '' : 's'}`; };
+  // group parts by step: "3a", "3b" -> row 3 with tiles a, b
+  const groups = [];
+  let secTitle = '';
+  const tiles = q.text.blanks.map((b, i) => {
+    const name = nameOf(b, i);
+    const mm = name.match(/^(\d+)([a-z]?)$/i) || [null, name, ''];
+    const step = mm[1], sub = mm[2] || '';
+    const m = b.id in marks ? (marks[b.id] ? 'ok' : triedIn(b.id) ? 'bad' : 'skip') : '';
+    const t = h('button', { type: 'button', class: 'pn-tile' + (m ? ' ' + m : '') + (b.bonus ? ' bonus' : ''), 'data-part': b.id, title: `${name}: ${plain(b.label)}`,
+      onclick: () => jumpToPart(b.id) },
+      sub || step);
+    const head = (String(b.label || '').match(/^#{1,4}\s+(.+)$/m) || [])[1];
+    if (head) secTitle = head.replace(/^\s*\d+\s*[·.:)\-–]\s*/, '').replace(/[*_`$]/g, '').trim();
+    t.title = `${secTitle ? secTitle + ' · ' : ''}Part ${name}${b.bonus ? ' (bonus)' : ''} · ${ptsText(b, m)}${m === 'ok' ? ' ✓' : m === 'bad' ? ' ✗' : m === 'skip' ? ' (not answered)' : ''}`;
+    t._pts = ptsOf(b); t._m = m;
+    let g = groups[groups.length - 1];
+    if (!g || g.step !== step || !sub) { g = { step, sub: !!sub, tiles: [], title: secTitle }; groups.push(g); }
+    else if (!g.title) g.title = secTitle;
+    g.tiles.push(t);
+    return t;
+  });
+  const fmtP = x => String(Math.round(x * 100) / 100);
+  const rows = groups.map(g => {
+    const tot = g.tiles.reduce((a, t) => a + t._pts, 0), got = g.tiles.reduce((a, t) => a + (t._m === 'ok' ? t._pts : 0), 0);
+    const graded = g.tiles.some(t => t._m === 'ok' || t._m === 'bad'); // attempted and graded
+    const state = !graded ? '' : got >= tot - 1e-9 ? ' ok' : got > 0 ? ' part' : g.tiles.every(t => t._m === 'bad') ? ' zero' : ' tried'; // red only when every part was tried and wrong
+    const sec = h('div', { class: 'pn-sec' + state, title: g.title || `Section ${g.step}` },
+      h('button', { type: 'button', class: 'pn-step', title: g.title || `Section ${g.step}`, 'data-tip': g.title || `Section ${g.step}`, onclick: () => jumpToPart(g.tiles[0].dataset.part, true) }, g.step),
+      h('div', { class: 'pn-tiles' }, g.tiles),
+      h('span', { class: 'pn-secpts' }, `${graded ? fmtP(got) + '/' : ''}${fmtP(tot)} ${tot === 1 ? 'pt' : 'pts'}`));
+    return sec;
+  });
+  const refresh = () => tiles.forEach((t, i) => t.classList.toggle('filled', filled(q.text.blanks[i].id)));
+  const nOk = Object.values(marks).filter(Boolean).length, nBad = tiles.filter(t => t._m === 'bad').length;
+  const firstBad = q.text.blanks.find(b => marks[b.id] === false);
+  const open = localStorage.getItem('meadow-parts-open') === '1';
+  const body = h('div', { class: 'card-body', hidden: !open });
+  const chev = h('span', { class: 'pn-chev' }, open ? '▴' : '▾');
+  const card = h('div', { class: 'card side-card parts-nav' + (open ? '' : ' collapsed') },
+    h('button', { type: 'button', class: 'card-header pn-head', title: 'Show or hide the parts', onclick: () => {
+      body.hidden = !body.hidden; card.classList.toggle('collapsed', body.hidden); chev.textContent = body.hidden ? '▾' : '▴';
+      if (!body.hidden) fitSections();
+      localStorage.setItem('meadow-parts-open', body.hidden ? '' : '1');
+    } }, h('span', { class: 'grow' }, `${groups.length} Section${groups.length === 1 ? '' : 's'} · ${q.text.blanks.length} Parts`),
+      shown ? h('span', { class: 'pn-sum' }, h('span', { class: 'pn-dot ok' }), nOk, h('span', { class: 'pn-dot bad' }), nBad) : null, chev),
+    body);
+  body.append(...[
+      h('div', { class: 'pn-grid' }, rows),
+      firstBad ? h('button', { class: 'btn btn-outline btn-sm pn-next', onclick: () => {
+        const bads = q.text.blanks.filter(b => marks[b.id] === false);
+        const cur = card._lastBad ? bads.findIndex(b => b.id === card._lastBad) : -1;
+        const b = bads[(cur + 1) % bads.length]; card._lastBad = b.id; jumpToPart(b.id);
+      } }, h('span', { class: 'pn-dot bad' }), 'Next wrong part', icon('chevRight')) : null].filter(Boolean));
+  const view = $('#view');
+  if (view) { view.addEventListener('input', refresh); view.addEventListener('change', refresh); }
+  function fitSections() {
+    // up to 3 parts: half width; 4 or more: a full row (that wraps if it has to)
+    rows.forEach(r => r.classList.toggle('wide', r.querySelectorAll('.pn-tile').length >= 4));
+  }
+  fitSections();
+  requestAnimationFrame(refresh);
+  return card;
+}
+// a part's label in a submission: its heading jumps to the section, its question text (outlined) jumps to the part
+function jumpLabel(label, q, id) {
+  const m = md(label, q.baseUrl);
+  const box = h('div', { class: 'blabel jump-label' });
+  let rest = null;
+  for (const el of [...m.childNodes]) {
+    if (el.nodeType === 1 && /^H[1-4]$/.test(el.tagName)) {
+      rest = null;
+      box.append(h('button', { type: 'button', class: 'jump-head', title: 'Go to this section', onclick: () => jumpToPart(id, true) }, ...el.childNodes));
+    } else {
+      if (!rest) { rest = h('div', { class: 'jump-part markdown', role: 'button', tabindex: '0', title: 'Go to this part', onclick: () => jumpToPart(id),
+        onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); jumpToPart(id); } } }); box.append(rest); }
+      rest.append(el);
+    }
+  }
+  return box;
+}
+
+function jumpToPart(id, section) {
+  const el = $(`#view .answer-area [data-blank="${id}"]`);
+  const row = el && el.closest('.blank');
+  if (!row) return;
+  if (section) { // a section starts at its first part's heading: show that at the top
+    row.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    row.classList.remove('pn-flash'); void row.offsetWidth; row.classList.add('pn-flash');
+    return;
+  }
+  row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  row.classList.remove('pn-flash'); void row.offsetWidth; row.classList.add('pn-flash');
+  setTimeout(() => {
+    const f = row.querySelector('math-field, input:not([type=radio]):not([type=checkbox]), textarea, .fselect button, .fselect, input, .bo-item');
+    if (f && f.focus) f.focus({ preventScroll: true });
+  }, 350);
 }
 
 function toggleHint() {
@@ -1382,8 +1565,9 @@ function buildCorrectAnswer(q, ca) {
   if (q.type === 'text' && ca.blanks) {
     const anyKey = ca.blanks.some(b => b.answer);
     if (anyKey) {
-      body.append(h('div', null, ca.blanks.map(b => h('div', { class: 'blank' },
-        b.label ? h('span', { class: 'blabel' }, md(b.label, q.baseUrl)) : null,
+      const stackA = ca.blanks.some(b => /\n|```|<|!\[/.test(b.label || '') || (b.label || '').length > 90);
+      body.append(h('div', null, ca.blanks.map(b => h('div', { class: 'blank answer-row' + (stackA ? ' stacked' : '') },
+        b.label ? h('span', { class: 'blabel' }, md(answerLabel(b.label), q.baseUrl)) : null,
         b.math || b.numeric ? answerDisplay(b.answer) : h('code', { style: { fontSize: '15px' } }, b.answer),
         b.approx ? h('span', { class: 'muted approx' }, `≈ ${b.approx}`) : null))));
     }
@@ -1402,7 +1586,9 @@ function buildCorrectAnswer(q, ca) {
   }
   if (ca.explanation) body.append(h('div', { style: { marginTop: '10px' } }, h('div', { class: 'muted small', style: { marginBottom: '6px' } }, 'Explanation'), md(ca.explanation, q.baseUrl)));
   if (!body.childNodes.length) body.append(h('span', { class: 'muted' }, 'No answer key for this question.'));
-  return h('div', { class: 'card' }, h('div', { class: 'card-header secondary' }, 'Correct answer'), body);
+  const caTog = h('button', { class: 'btn btn-outline btn-sm', title: 'Collapse or expand the correct answer' }, 'Hide ▴');
+  caTog.addEventListener('click', () => { body.hidden = !body.hidden; caTog.textContent = body.hidden ? 'Show ▾' : 'Hide ▴'; });
+  return h('div', { class: 'card' }, h('div', { class: 'card-header secondary', style: { display: 'flex', alignItems: 'center' } }, h('span', { class: 'grow' }, 'Correct answer'), caTog), body);
 }
 
 const revealedSubs = new Set(); // practice mode with scores hidden: submissions the user chose to reveal
@@ -1450,14 +1636,16 @@ function buildSubmission(q, s, number, open) {
     }
   } else if (q.type === 'text') {
     const marks = Object.fromEntries((s.blanks || []).map(b => [b.id, b.correct]));
+    const stackS = q.text.blanks.some(b => /\n|```|<|!\[/.test(b.label || '') || (b.label || '').length > 90 || b.list || b.order);
     for (const b of q.text.blanks) {
-      const v = s.answer?.values?.[b.id] ?? '';
-      body.append(h('div', { class: 'blank' + (b.multiline ? ' multiline' : '') },
-        b.label ? h('span', { class: 'blabel' }, md(b.label, q.baseUrl)) : null,
+      let v = s.answer?.values?.[b.id] ?? '';
+      if (Array.isArray(v)) v = v.join(b.order ? ' → ' : ' · ');
+      body.append(h('div', { class: 'blank answer-row' + (b.multiline ? ' multiline' : '') + (stackS ? ' stacked' : '') },
+        b.label ? jumpLabel(answerLabel(b.label), q, b.id) : null,
         b.multiline ? h('pre', { class: 'out' }, v || '(empty)')
           : (b.math || b.numeric) && v ? answerDisplay(v, b.math)
             : h('code', { style: { fontSize: '15px' } }, v || '(empty)'),
-        s.graded && b.id in marks ? h('span', { class: 'mark ' + (marks[b.id] ? 'ok' : 'bad') }, marks[b.id] ? '✓ correct' : '✗ incorrect') : null));
+        s.graded && b.id in marks ? h('span', { class: 'mark mark-jump ' + (marks[b.id] ? 'ok' : 'bad') }, h('span', { class: 'mj-icon' }, marks[b.id] ? '✓' : '✗'), marks[b.id] ? 'Correct' : 'Incorrect') : null));
     }
   } else if (q.type === 'drag') {
     const marks = s.graded && s.items ? Object.fromEntries(s.items.map(i => [i.id, i.correct])) : null;

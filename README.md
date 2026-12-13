@@ -23,6 +23,10 @@ An offline app (Windows and Mac) for practising with your own question banks, in
 - Scores, every submission with its test results, the correct answer and explanations
 - **Interactive graphs** in any prompt: 2D functions and parametric curves, 3D surfaces with Top / Front / Side slices and Play, vector fields (2D arrows, 3D arrows, optional hover readouts, line integral and flux setups), saved points that stay on their curve
 - **Audio clips** in prompts and passages (listening questions like AP Music Theory), with an optional play limit and 0.5×–2× speed
+- **Long multi-part questions**: one question can mix type-in, number, formula, dropdown, multiple choice, select-all and drag-into-order parts, each with its own points. A compact **Sections · Parts** map in the sidebar shows every part (grey not tried, red wrong, green right) and jumps to it; in a submission, click a part's question or heading to go back and fix it
+- **Bonus (extra credit)**: whole questions or single parts marked `"bonus": true` add to the score but not to the total, so a question or test can go past 100%
+- **Reading passages** you can close for more room and bring back, spreading across the window when you zoom out
+- **Styled Markdown** everywhere: headings with an accent bar, coloured bullets, quote boxes and rounded tables
 - **Notes** (Markdown with math, PDF, images, code) on their own page or in a side panel next to a question
 - **Math answers** (Calc 3 ready): formulas, vectors and plane equations are checked by value, so any equivalent form counts. Live preview under the box, and a **Σ symbols panel** (Ctrl+M) with Greek, calculus and vector symbols
 - **Practice mode** (hints, answers, optional hidden scores, AI tutor) and **Test mode** (no help, graded only when you finish)

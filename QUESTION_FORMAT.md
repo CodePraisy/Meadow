@@ -11,10 +11,11 @@
 3. Give every question a unique, short, kebab-case `id`, plus `title`, `points`, `topic`, a **`difficulty`** (`easy`, `medium`, `hard`, `very hard`, or `none` only if it truly doesn't apply) and an `explanation` that teaches the idea, not just the answer. Always set `difficulty`: students use it to pick what to practise and to judge a test. Set the bank's `difficulty` too (the test as a whole).
 4. Use the question type that fits the skill (sections 3–7): `mcq` / `checkbox`, `text` (numbers with `numeric`, formulas with `"math": true`), `dropdown`, `drag`, `code`, `essay`, `frq`, and add a `passage` for reading questions.
 5. Make answers **auto-gradable** wherever possible, and check every answer key twice: a wrong key is the worst mistake you can make. For coding questions, make sure the `solution` passes every test.
-6. Group questions into `sections` (e.g. *Part A: no calculator*) when the user's material has parts. Set `timeLimitMinutes` if the user mentions a time limit.
+6. Group questions into `sections` (e.g. *Part A: no calculator*) when the user's material has parts. Set `timeLimitMinutes` if the user mentions a time limit. If the user asks for extra credit, use `"bonus": true` on a question or on a single part (it counts past 100%).
 7. **Decide on a reference sheet** (see *Reference sheets*): a built-in one if it fits the course, a custom one if the course has its own formula/API sheet (write it inline in the JSON), or none for closed-book tests. Set `referenceInTest` to match the real exam.
 8. **Make every question look good and read clearly.** The `title` is specific and in Title Case: *Flux Through a Sphere of Radius 2*, not *Question 10* or *Flux*. In the `prompt`, use Markdown and LaTeX on purpose: put **every** formula, variable and number with units in `$…$`; **bold** the thing being asked and key conditions (*positive* orientation, *exact* value); put given data in a bullet list or a small table; use code blocks for code; break long setups into short paragraphs. Add an interactive graph or an image when a picture helps (curves, surfaces, regions, data), and style choices and explanations the same way. A plain one-line prompt is only fine for a genuinely one-line question.
-9. Don't invent features that aren't listed here. If the user asks for something Meadow can't do, say so and use the closest option.
+9. **Style the text with Markdown** (see *Styling text*): `###` step headings in long questions, **bold** for key terms, values and the actual question, bullet lists for given information, numbered lists for steps, `>` for notes, tables for data. A wall of plain text is hard to read; a short single-line prompt needs no headings.
+10. Don't invent features that aren't listed here. If the user asks for something Meadow can't do, say so and use the closest option.
 
 The rest of this file is the complete format.
 
@@ -77,6 +78,7 @@ A reference sheet is what students get on the real exam: an API list or a formul
 | `type` | `mcq`, `checkbox`, `text`, `dropdown`, `essay`, `drag` (also `order`, `categorize`, `match`) or `code` (see below) |
 | `prompt` | The question, in **Markdown** with LaTeX math (`$x^2$`, `$$\sum_i i$$`). In a folder you can put it in `question.md` instead. |
 | `points` | Points the question is worth (default 1; coding default 10) |
+| `bonus` | `true` makes it a **bonus (extra-credit) question**: points earned add to the test score, but its points are not part of the total, so a test can score past 100%. Shown with a ★ Bonus badge. |
 | `topic` | Short label shown in the list |
 | `difficulty` | **Question difficulty**: `"easy"`, `"medium"`, `"hard"` or `"very hard"` (a green, yellow, red or purple badge on the question and in the list), or `"none"` for no badge. **Always set it explicitly**; use `"none"` only when difficulty truly doesn't apply. |
 | `idkShowsAnswer` | `false` stops **I don't know** from showing the answer for this question (default `true`) |
@@ -89,6 +91,25 @@ A reference sheet is what students get on the real exam: an API list or a formul
 | `reveal` | When the correct answer can be shown: `button` (default: after a submission, via a button), `after-submit`, `after-correct`, `never`. It's always shown after a 100% score or once attempts run out. |
 
 > **LaTeX inside JSON:** backslashes must be doubled — `"$O(\\log n)$"`. (Meadow forgives a single `\log`, but `\n`, `\t`, `\f`, `\b`, `\r` and `\u` are real JSON escapes, so write `\\frac`, `\\times`, `\\beta` and similar.) Or keep math-heavy prompts in a `question.md` file, where no escaping is needed.
+
+### Styling text
+
+Prompts, part labels, passages, choices, hints and explanations are Markdown. Meadow styles each piece:
+
+| Write | Shows as | Use it for |
+|---|---|---|
+| `## Title` | Large heading with a line under it | The scenario or passage title in a long prompt |
+| `### 1 · Step name` | Heading with an accent bar | Each step of a multi-part question, each section of an explanation |
+| `#### Label` | Small all-caps label | Minor labels such as *Given* or *Data* |
+| `**text**` | Bold | Key terms, important values, and the exact thing being asked |
+| `*text*` | Italic | Titles of works, gentle emphasis |
+| `- item` | Accent-coloured bullets | Given information, conditions, options to consider |
+| `1. item` | Numbered list | Ordered steps or instructions |
+| `> note` | Shaded box with an accent bar | Units, assumptions, a quotation, a tip |
+| `\| a \| b \|` table | Rounded table, shaded header | Data, measurements, comparisons |
+| `---` | Divider | Splitting a long prompt into parts |
+
+Leave a blank line (`\n\n`) before and after headings, lists, quotes and tables.
 
 ### Images
 
@@ -139,6 +160,7 @@ Put a ```` ```graph ```` code block in any Markdown (prompt, explanation, hint, 
 | `xLabel`, `yLabel`, `zLabel` | Axis names, e.g. `"xLabel": "n", "yLabel": "T(n)"` (default x, y, z) |
 | `showEquations` | `false` hides the formulas of functions, curves and fields (names become *Line 1*, *Curve 1*, *Field 1*… unless you give `label`). Use it for "which graph matches…" questions so the graph doesn't give the answer away. Default `true`. |
 | `savePoints` | `false` stops students from clicking to save points. Default `true`: they can click to save a point, name it, recolour it, and it is kept. Turn it off when saving points would make the question too easy. Points only go on functions, curves and surfaces, never on a vector field: a graph with only a field has no points at all, and clicking an arrow never saves one. |
+| `showInAnswer` | `true` repeats this graph in the *Correct answer* and *Submitted answer* panels. Default `false`: those panels show each part's text without its graphs. |
 | `interactive` | 2D only. `true` lets students drag and zoom (the curves and field arrows keep drawing to fill the window as they move). Default `false`: a 2D graph stays on your window, which is right for most questions, vector field graphs included. 3D graphs can always be turned and zoomed. |
 | `slice` | 3D graphs with a surface only (without a surface there is no slice: Top, Front and Side just turn the graph). The **Top / Front / Side** buttons show a flat 2D slice at z = c, y = c or x = c, with a slider and a Play button that sweeps the slice between two numbers (the slice graph can be dragged and zoomed, and its lock makes the window follow the slice). Default `true`; `false` makes those buttons just turn the 3D graph to that side. Give `{ "at": 1, "from": -2, "to": 2 }` to choose where the slice starts and where Play goes (per axis: `{ "z": {…}, "x": {…} }`). Students can switch between the two any time. |
 | `fields` | Vector fields, drawn as arrows (in 3D, thin 3D arrows): `[{ "x": "-y", "y": "x" }]`, add `"z"` for a 3D field (`"P"`, `"Q"`, `"R"` also work), or `{ "grad": "x^2 + y^2" }` for a gradient field. Arrows are longer where the field is stronger. The arrows always fill the window; a field graph is fixed unless you add `"interactive": true`. Optional per field: `label`, `color`, `density` (arrows per row; students can also pick fewer / some / lots under the graph), `opacity` (3D arrows; they default to see-through when the graph has a curve or surface, and students can switch it). With a field on the graph, `curves` get arrows showing which way they run (for line integrals; `"direction": false` on a curve hides them), and with `hoverVectors` on, pointing at a 2D curve shows t, F and F·r′(t). |
@@ -168,7 +190,7 @@ Formulas use the same syntax as math answers (`x^2`, `sqrt(x)`, `sin(x)`, `e^x`,
 |---|---|
 | `passage` | Markdown text (or a list of lines, or a file name ending in .md) shown beside the question, SAT style. On a section, shared by all its questions. |
 | `passageFile` | A file with the passage, relative to the question folder (or the bank for a section). A `passage.md` in a question folder is used automatically. |
-| `passageTitle` | Heading above the passage, e.g. `"Text 1"`. |
+| `passageTitle` | Heading above the passage, e.g. `"Text 1"`. Students can close the passage with × and bring it back with *Show passage*. |
 | `passageLineNumbers` | `true` to number each line (every 5th shown). Write one line of the passage per line. |
 
 ### Free response (`"type": "frq"`)
@@ -291,6 +313,18 @@ A blank with `choices` is shown as a dropdown menu. `answer` is the choice's tex
 ```
 
 Options are plain text. Dropdown and type-in blanks can be mixed in one `text` question.
+
+**Long multi-part questions.** Any mix of parts can go in one `blanks` list: type-in, `numeric`, `math`, `multiline`, dropdown, a choice list (`"list": true`, one answer shown as (a)(b)(c) options) and select-all (`"multiple": true` with `"answer": [...]`, graded all-or-nothing) and drag-to-order (`"order": [...]` listed in the correct order; students see it shuffled). Labels can hold headings, graphs, images and audio, so a whole investigation can run step by step in one question. When any label is long (a heading, graph or several lines) or a part is a list, every part shows its question first with the response underneath. Give a part `"points": 3` to make it worth more; give it `"bonus": true` to make it **extra credit** (it adds to the score but not to the question's total, so the question can go past 100%); without a question-level `points`, the question is worth the sum of its parts. A sidebar map groups the parts by step (`**3a.**`, `**3b.**` → section 3) and shows each section's points; put a `### N · Title` heading on each section's first part so the map can show its name.
+
+```json
+"blanks": [
+  { "label": "### 1 · Setup\n\n**1a.** Find $f'(2)$.", "numeric": true, "answer": "12" },
+  { "label": "**1b.** Which test applies?", "list": true, "choices": ["Ratio", "Root", "Comparison"], "answer": "Ratio" },
+  { "label": "**1c.** Select every convergent series.", "multiple": true, "choices": ["∑1/n²", "∑1/n", "∑2⁻ⁿ"], "answer": ["∑1/n²", "∑2⁻ⁿ"] },
+  { "label": "**1d.** Order the steps.", "order": ["Find the limit", "Compare with 1", "Conclude"] },
+  { "label": "**1e.** Explain your reasoning.", "multiline": true }
+]
+```
 
 ## 5. Written answers — `essay` (save only)
 
