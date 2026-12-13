@@ -130,6 +130,68 @@ If an image must have a solid background, use Meadow's exact colours so it blend
 
 For plots: matplotlib `savefig(..., transparent=True)`; for a dark version use light-coloured axes, ticks and labels (e.g. `#e5e9f0`), not a grey `dark_background` face. In SVG, set `fill`/`stroke` colours explicitly and leave the background empty.
 
+## 3. Multiple choice — `mcq` / `checkbox`
+
+```json
+{
+  "id": "heap-insert",
+  "title": "Heap insertion cost",
+  "type": "mcq",
+  "points": 2,
+  "prompt": "Worst-case time to insert into a binary heap of $n$ elements?",
+  "shuffle": true,
+  "choices": [
+    { "text": "$O(1)$" },
+    { "text": "$O(\\log n)$", "correct": true, "feedback": "Percolate up the height of the tree." },
+    { "text": "$O(n)$" }
+  ]
+}
+```
+
+- **One** correct choice → radio buttons. **Several** correct choices (or `"type": "checkbox"`, or `"multiple": true`) → "select all that apply".
+- `partialCredit` (select-all only). Put it on a question, on a section (`"sections": [{ "title", "partialCredit", "questions" }]`) or at the top of the bank to set it for every select-all question. A question's own setting wins over its section, which wins over the bank. Values:
+  - `true` or `"net"` (**default**): (correct picks − wrong picks) ÷ number of correct choices, never below 0.
+  - `"each"`: every choice is one decision. Ticking a correct choice or leaving a wrong one blank each earns an equal share (PrairieLearn's "every decision counts").
+  - `false`: all or nothing.
+
+  The question shows which rule applies next to "Select all that apply" (hover it for details).
+- `feedback` is shown after grading for each choice the student picked.
+- Shorthand: `"choices": ["A text", "B text"], "answer": "B"` (a letter, a 0-based index, or the choice text; use a list for several).
+
+## 4. Type-in — `text`
+
+One box:
+
+```json
+{ "type": "text", "prompt": "Minimum height of a BST with 15 nodes?", "label": "Height =", "numeric": 3 }
+```
+
+Several boxes (`blanks`), each scored separately (`weight` default 1):
+
+```json
+{
+  "type": "text",
+  "prompt": "Fill in each blank.",
+  "blanks": [
+    { "label": "$13_{10}$ in binary:", "answers": ["1101", "0b1101"], "ignoreWhitespace": true },
+    { "label": "`0xFF` in decimal:", "numeric": 255 },
+    { "label": "3.14159 to 2 dp:", "numeric": { "value": 3.14, "tolerance": 0.005 } },
+    { "label": "A Java keyword:", "regex": "public|private|protected", "weight": 2 }
+  ]
+}
+```
+
+| Blank field | Meaning |
+|---|---|
+| `answers` | Accepted answers (text). Case-insensitive unless `"caseSensitive": true`; spaces trimmed. |
+| `numeric` | Number to compare against. The key may be an expression (`"8pi/3"`, `"sqrt(2)/2"`). Students may type `255`, `2.5e3`, `1/3`, `50%`, `8π/3`, `√2/2`, `e^2`. Non-integers allow 0.01% relative error by default; override with `tolerance` (absolute) or `{ "value", "tolerance", "relative" }`. |
+| `math` | `true` (or `"type": "math"`): the answer is a **formula**, checked by value at random points, so any equivalent form counts. Works for expressions (`2*x*y + y*cos(x*y)`), vectors (`<1, 2, 3>`; students may type `⟨1,2,3⟩` or `i + 2j + 3k`) and equations (`z = 2x + 4y - 5`; any rearrangement or non-zero multiple counts). Options: `{ "vars": ["x","y"], "upToConstant": true, "tolerance": 1e-6 }`. `upToConstant` accepts answers that differ by a constant (antiderivatives, potential functions). A `+ C` (or `K`) constant of integration in the student's answer is accepted automatically; set `"upToConstant": true` to accept any added number too. |
+| `regex` | A pattern that must match the whole answer |
+| `ignoreWhitespace` | Remove all spaces before comparing |
+| `label`, `suffix`, `placeholder`, `width` | Display (label is Markdown) |
+| `multiline`, `rows` | Use a big text area |
+| `display` | What to show in the Correct answer panel instead of the first answer |
+
 ### Math answer syntax (`"math": true`)
 
 Write `answer` (and expect students to type) using:
