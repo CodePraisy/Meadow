@@ -45,8 +45,8 @@
     const wrap = h('div', { class: 'audio-player' + (limited ? ' limited' : '') },
       playBtn,
       h('div', { class: 'ap-body' },
-        h('div', { class: 'ap-top' }, h('span', { class: 'ap-label' }, label), dots || '', rate || '', time),
-        seek),
+        h('div', { class: 'ap-top' }, h('span', { class: 'ap-label' }, label), dots || '', time),
+        seek, rate || ''),
       restart);
     if (limited) { seek.disabled = true; seek.title = 'This clip plays straight through'; }
 

@@ -1372,3 +1372,8 @@ math-field.mf-input[readonly] { opacity: .75; }
 .audio-player .ap-rate button.on { color: var(--primary); background: color-mix(in srgb, var(--primary) 14%, transparent); }
 /* light mode: a slightly darker graph area so the lines and arrows stand out from the card */
 html:not([data-theme="dark"]) .graph-stage { background: #eef1f6; }
+/* keep the player on its lines in narrow places (passages): speed buttons sit under the bar */
+.audio-player { min-width: 0; box-sizing: border-box; }
+.audio-player .ap-time, .audio-player .ap-label { white-space: nowrap; }
+.audio-player .ap-time { flex: none; }
+.audio-player .ap-rate { align-self: flex-start; }
