@@ -1069,7 +1069,7 @@ handle('win:titlebar', (color, symbolColor) => {
 // time you close Meadow). The portable exe and the source version don't update themselves.
 const UPDATE_EVERY_MS = 30 * 1000; // background check every 30 s (reads the release feed, not the rate-limited API)
 let updater = null;
-const upd = { state: 'idle', current: app.getVersion(), version: null, notes: null, releaseDate: null, progress: null, error: null, reason: null, manual: false };
+const upd = { state: 'idle', current: app.getVersion(), version: null, notes: null, releaseDate: null, progress: null, error: null, reason: null, manual: false, superseded: null };
 function updSend() { if (win && !win.isDestroyed()) win.webContents.send('update', { ...upd }); }
 function updSet(patch) { Object.assign(upd, patch); updSend(); }
 function notesText(n) {
@@ -1098,19 +1098,31 @@ function setupUpdater() {
   updater.allowPrerelease = false;
   updater.logger = null;
   if (testFeed) { updater.forceDevUpdateConfig = true; updater.setFeedURL({ provider: 'generic', url: testFeed }); }
-  updater.on('checking-for-update', () => updSet({ state: 'checking', error: null }));
-  updater.on('update-available', info => updSet({ state: 'available', version: info.version, notes: notesText(info.releaseNotes), releaseDate: info.releaseDate || null }));
-  updater.on('update-not-available', () => updSet({ state: 'none' }));
+  // While a downloaded update waits for a restart, Meadow keeps checking. If an even newer release comes out,
+  // the waiting one is dropped and you're asked about the newest, so you only restart and update once.
+  updater.on('checking-for-update', () => { if (upd.state !== 'ready' && upd.state !== 'available') updSet({ state: 'checking', error: null }); }); // a quiet re-check keeps the button as it is
+  updater.on('update-available', info => {
+    if (upd.state === 'ready') {
+      if (info.version === upd.version) return; // the one already downloaded
+      updater.autoInstallOnAppQuit = false;    // don't install the older one when Meadow closes
+      updSet({ state: 'available', superseded: upd.version, version: info.version, notes: notesText(info.releaseNotes), releaseDate: info.releaseDate || null, manual: false });
+      return;
+    }
+    if (upd.state === 'available' && info.version === upd.version && !upd.manual) return; // same one: don't ask again every 30 s
+    updSet({ state: 'available', version: info.version, notes: notesText(info.releaseNotes), releaseDate: info.releaseDate || null });
+  });
+  updater.on('update-not-available', () => { if (upd.state !== 'ready' && upd.state !== 'available') updSet({ state: 'none' }); });
   let lastSent = 0;
   updater.on('download-progress', p => {
     upd.state = 'downloading';
     upd.progress = { percent: p.percent, transferred: p.transferred, total: p.total, bytesPerSecond: p.bytesPerSecond };
     if (Date.now() - lastSent > 400 || p.percent >= 100) { lastSent = Date.now(); updSend(); }
   });
-  updater.on('update-downloaded', info => updSet({ state: 'ready', version: info.version, progress: null }));
+  updater.on('update-downloaded', info => { updater.autoInstallOnAppQuit = true; updSet({ state: 'ready', version: info.version, progress: null, superseded: null }); });
   updater.on('error', e => {
     const msg = String((e && e.message) || e).split('\n')[0].slice(0, 200);
     // a failed background check stays quiet; a failed download or a check you asked for is shown
+    if (upd.state === 'ready' || (upd.state === 'available' && !upd.manual)) return; // a failed background check doesn't undo a finished download
     updSet({ state: upd.state === 'downloading' ? 'available' : 'error', error: /\b40[134]\b|Unable to find latest version|No published versions/i.test(msg) ? "Couldn't find a published Meadow release on GitHub. (Updates need a public release at github.com/CodePraisy/Meadow.)" : /ENOTFOUND|ENETUNREACH|EAI_AGAIN|ETIMEDOUT|ECONNRESET|net::/i.test(msg) ? "Couldn't reach the update server. Check your internet connection and try again." : msg });
   });
   setTimeout(() => checkForUpdates(false), 10000);
@@ -1118,9 +1130,8 @@ function setupUpdater() {
 }
 async function checkForUpdates(manual) {
   if (!updater) return { ...upd };
-  if (['checking', 'downloading', 'ready'].includes(upd.state)) return { ...upd };
+  if (['checking', 'downloading'].includes(upd.state)) return { ...upd };
   if (!manual && store.settings().autoUpdateCheck === false) return { ...upd };
-  if (!manual && upd.state === 'available') return { ...upd }; // already found one: don't ask again every 30 s
   upd.manual = !!manual;
   try { await updater.checkForUpdates(); } catch (e) { /* reported through the 'error' event */ }
   return { ...upd };
@@ -1134,8 +1145,11 @@ handle('update:download', () => {
   updater.downloadUpdate().catch(() => { /* reported through the 'error' event */ });
   return { ...upd };
 });
-handle('update:install', () => {
+handle('update:install', async () => {
   if (!updater || upd.state !== 'ready') throw new Error('The update has not finished downloading yet.');
+  // one last look: if a newer release came out since the download, get that one instead of restarting twice
+  try { await Promise.race([updater.checkForUpdates(), new Promise(r => setTimeout(r, 8000))]); } catch { /* offline: install what we have */ }
+  if (upd.state !== 'ready') return { newer: true, ...upd };
   pauseAllTests();
   store.flushAll();
   // close, install quietly, and open Meadow again

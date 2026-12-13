@@ -38,8 +38,8 @@ function renderUpdatePill(s) {
 
 async function askDownloadUpdate(s) {
   const ok = await askConfirm({
-    title: `Update available: Meadow ${s.version}`, iconName: 'download', ok: 'Download', cancel: 'Not now',
-    message: `You have version ${s.current}. Download the update now? It downloads in the background while you keep working, and Meadow won't restart until you say so.`,
+    title: s.superseded ? `A newer update came out: Meadow ${s.version}` : `Update available: Meadow ${s.version}`, iconName: 'download', ok: 'Download', cancel: 'Not now',
+    message: (s.superseded ? `Meadow ${s.superseded} was downloaded, but ${s.version} came out since then, so you'll get ${s.version} instead and only restart once. ` : '') + `You have version ${s.current}. Download the update now? It downloads in the background while you keep working, and Meadow won't restart until you say so.`,
     detail: s.notes ? `What's new
 ${s.notes}` : null
   });
@@ -54,7 +54,10 @@ async function askRestartForUpdate(s) {
     detail: inTestNow() ? 'Your test clock pauses while Meadow restarts.' : "Not now? It installs by itself the next time you close Meadow."
   });
   if (!ok) return;
-  try { await meadow.updateInstall(); } catch (e) { toast(e.message, true); }
+  try {
+    const r = await meadow.updateInstall();
+    if (r && r.newer) { updUI.asked.add(r.version); askDownloadUpdate(r); }
+  } catch (e) { toast(e.message, true); }
 }
 
 function refreshOpenTip() {
@@ -67,7 +70,8 @@ function onUpdateState(s) {
   updUI.s = s;
   renderUpdatePill(s);
   refreshOpenTip();
-  if (s.state === 'available' && (s.manual || !updUI.asked.has(s.version)) && (!prev || prev.state !== 'available' || s.manual)) {
+  if (s.state === 'available' && s.superseded && prev && prev.state === 'ready') updUI.toldReady = false; // a newer one replaces the download
+  if (s.state === 'available' && (s.manual || !updUI.asked.has(s.version)) && (!prev || prev.state !== 'available' || prev.version !== s.version || s.manual)) {
     updUI.asked.add(s.version);
     // don't interrupt a test or another pop-up; the top-bar button waits for you
     if (s.manual || (!inTestNow() && !document.querySelector('.modal-back'))) askDownloadUpdate(s);
