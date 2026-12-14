@@ -672,7 +672,18 @@ async function mountGraph(pre) {
 
   // saved points: name, colour, remove; kept for next time
   const save = () => { try { if (pins.length) localStorage.setItem(key, JSON.stringify(pins)); else localStorage.removeItem(key); } catch {} };
+  // every change to the saved points can be undone (Ctrl+Z) and redone (Ctrl+Y)
+  let pinSnap = JSON.stringify(pins);
+  const pinsTo = snap => { pins = JSON.parse(snap); redraw(); };
+  const notePinChange = () => {
+    const now = JSON.stringify(pins); if (now === pinSnap) return;
+    const before = pinSnap; pinSnap = now;
+    const n0 = JSON.parse(before).length, n1 = pins.length;
+    const label = n1 > n0 ? 'add point' : n1 < n0 ? (n1 === 0 && n0 > 1 ? 'remove all points' : 'remove point') : 'change point';
+    if (typeof recordUndo === 'function') recordUndo({ label, el: box, undo: () => pinsTo(before), redo: () => pinsTo(now) });
+  };
   const redraw = () => {
+    notePinChange();
     if (!plot.isConnected || !plot._fullLayout) { save(); return; }
     const tr = pinMarkerTrace(pins, g.is3d);
     Plotly.restyle(plot, { x: [tr.x], y: [tr.y], ...(g.is3d ? { z: [tr.z] } : {}), 'marker.color': [tr.marker.color] }, [pinIdx()]);

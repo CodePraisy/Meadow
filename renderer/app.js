@@ -996,7 +996,13 @@ function buildMcq(q, draft) {
     });
     resetBtn.hidden = !rows.some(r => r.classList.contains('crossed'));
   };
-  const setCrossed = (row, on) => {
+  const setCrossed = (row, on, fromUndo) => {
+    if (!fromUndo && row.classList.contains('crossed') !== on && typeof recordUndo === 'function') {
+      const input = row.querySelector('input'), was = input.checked;
+      recordUndo({ label: on ? 'cross out' : 'bring back choice', el: row,
+        undo: () => { setCrossed(row, !on, true); if (was) { input.checked = true; input.dispatchEvent(new Event('change', { bubbles: true })); } },
+        redo: () => setCrossed(row, on, true) });
+    }
     row.classList.toggle('crossed', on);
     const input = row.querySelector('input');
     if (on && input.checked) input.checked = false; // a crossed-out choice can't stay selected
@@ -1056,7 +1062,16 @@ function buildText(q, draft) {
         r.addEventListener('dragend', () => { r.classList.remove('dragging'); dragging = null; changed(); });
         return r;
       };
-      const changed = () => { list.querySelectorAll('.bo-n').forEach((n, i) => { n.textContent = i + 1; }); saveDraftSoon(); };
+      let orderSnap = saved.slice();
+      const putOrder = arr => { arr.forEach(v => { const r = [...list.children].find(c => c.dataset.v === v); if (r) list.append(r); }); orderSnap = arr.slice(); renumber(); saveDraftSoon(); };
+      const renumber = () => list.querySelectorAll('.bo-n').forEach((n, i) => { n.textContent = i + 1; });
+      const changed = () => {
+        renumber(); saveDraftSoon();
+        const now = list.value, before = orderSnap;
+        if (now.join('\u0001') === before.join('\u0001')) return;
+        orderSnap = now.slice();
+        if (typeof recordUndo === 'function') recordUndo({ label: 'reorder', el: list, undo: () => putOrder(before), redo: () => putOrder(now) });
+      };
       list.addEventListener('dragover', e => {
         if (!dragging) return;
         e.preventDefault();
@@ -2193,7 +2208,7 @@ async function showTools() {
 function showShortcuts() {
   const r = (k, d) => h('tr', null, h('td', null, k.split(' / ').map((x, i) => [i ? ' / ' : null, h('kbd', null, x)])), h('td', null, d));
   modal('Keyboard shortcuts', h('table', { class: 'shortcuts' },
-    r('Ctrl+Enter', 'Save & Grade'), r('Ctrl+S', 'Save only'), r("Ctrl+'", 'Run main program'),
+    r('Ctrl+Enter', 'Save & Grade'), r('Ctrl+S', 'Save only'), r('Ctrl+Z / Ctrl+Y', 'Undo / redo (points, choices, highlights…)'), r("Ctrl+'", 'Run main program'),
     r('Alt+← / Alt+→', 'Previous / next question'), r('Alt+F', 'Flag / unflag the question for review'), r('Alt+Shift+F', 'Next flagged question'), r('Ctrl+B', 'Toggle notes side panel'), r('Ctrl+Shift+N', 'Notes page'),
     r('Ctrl+Home', 'Assessment overview'), r('Ctrl+O', 'Open bank folder'), r('F5', 'Reload bank from disk'), r('Ctrl+R', 'Reset the graph view'), r('F1', 'How to make questions'), r('Shift+F1', 'Question format reference'), r('Ctrl+Shift+L', 'Light / dark mode'), r('Ctrl+E', 'Export results (with AI explanations)'), r('Ctrl+M', 'Symbols panel (Greek, calculus, vectors…)'), r('Ctrl+J', 'Calculator (when the test allows one)'), r('Ctrl+,', 'Settings: ChatGPT key, model, theme'),
     r('Ctrl+Shift+O', 'Open bank file (.json)'), r('Ctrl+= / Ctrl+- / Ctrl+0', 'Zoom in / out / actual size'), r('F11', 'Full screen'), r('Esc', 'Close a pop-up or menu')));

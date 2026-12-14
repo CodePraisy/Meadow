@@ -97,6 +97,7 @@ Coding questions use the compilers on your PATH (Java needs a JDK; Python needs 
 |---|---|
 | `Ctrl+Enter` | Save & Grade |
 | `Ctrl+S` | Save only |
+| `Ctrl+Z` / `Ctrl+Y` | Undo / redo: saved graph points, picked choices and dropdowns, crossed-out choices, drag-into-order parts, passage highlights (text and math boxes use their own undo while you type in them) |
 | `Ctrl+'` | Run your main program |
 | `Alt+←` / `Alt+→` | Previous / next question |
 | `Ctrl+B` | Notes side panel |

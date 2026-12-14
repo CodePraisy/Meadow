@@ -32,7 +32,15 @@ function withPassage(q, body) {
   const key = passageHlKey(q);
   const saved = key && localStorage.getItem(key);
   if (saved) text.innerHTML = saved; // keeps your highlights from last time
-  const save = () => { if (key) { if (text.querySelector('.hl')) localStorage.setItem(key, text.innerHTML); else localStorage.removeItem(key); } syncClear(); };
+  const store = () => { if (key) { if (text.querySelector('.hl')) localStorage.setItem(key, text.innerHTML); else localStorage.removeItem(key); } syncClear(); };
+  // highlights can be undone (Ctrl+Z) and redone (Ctrl+Y)
+  let hlSnap = text.innerHTML;
+  const hlTo = html => { text.innerHTML = html; hlSnap = html; store(); };
+  const save = () => {
+    const now = text.innerHTML, before = hlSnap;
+    if (now !== before && typeof recordUndo === 'function') recordUndo({ label: 'highlight', el: text, undo: () => hlTo(before), redo: () => hlTo(now) });
+    hlSnap = now; store();
+  };
   const syncClear = () => { if (typeof clearBtn !== 'undefined') clearBtn.disabled = !text.querySelector('mark.hl'); };
   const highlight = () => {
     const sel = window.getSelection();
