@@ -607,13 +607,14 @@ async function mountGraph(pre) {
     });
   }
   axisStyle(plot);
+  let follow3d = null; // 3D: keeps the hover dot and tooltip on their point while the view turns or zooms
   if (g.is3d) {
     // move the cards every time the 3D view is drawn (turning, zooming, changing view)
     const hook = () => {
       const S = plot._fullLayout && plot._fullLayout.scene && plot._fullLayout.scene._scene;
       if (!S || !S.glplot || S.glplot._meadowPins) return;
       const orig = S.glplot.onrender;
-      S.glplot.onrender = function (...a) { const r = orig ? orig.apply(this, a) : undefined; positionPinLabels(); return r; };
+      S.glplot.onrender = function (...a) { const r = orig ? orig.apply(this, a) : undefined; positionPinLabels(); if (follow3d) follow3d(); return r; };
       S.glplot._meadowPins = true;
     };
     hook(); placePinLabels(); plot.on('plotly_afterplot', () => { hook(); positionPinLabels(); });
@@ -1136,6 +1137,14 @@ async function mountGraph(pre) {
       hit = { x: best.x, y: best.y, z: best.z, t: best.t, col: traceCol(best.tr), name: best.tr.name, onLine: best.tr.name };
       dot3(best.q); drawTip(best.q[0], best.q[1]);
       return true;
+    };
+    // every redraw (dragging, zooming, Top/Front/Side): put the dot and tooltip back on the same 3D point
+    follow3d = () => {
+      if (!hit || hit.z === undefined || (tip.hidden && cross.dot.hidden)) return;
+      const pr = pinProjector(); const q = pr && pr(hit);
+      if (!q) { hideHover(); return; }
+      if (!cross.dot.hidden) Object.assign(cross.dot.style, { left: `${q[0]}px`, top: `${q[1]}px` });
+      drawTip(q[0], q[1]);
     };
     plot.addEventListener('mousemove', e => {
       if (e.buttons) return;
