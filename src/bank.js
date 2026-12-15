@@ -156,6 +156,22 @@ function shuffleOrder(items) {
   return a;
 }
 
+// Questions with 3 or more parts: every part needs a label like **3a.** or **(a)** so students (and the parts map)
+// can tell the parts apart. A part without one gets the next letter, (a), (b), (c)…, put in front of its label.
+const PART_MARK = /^\s*(?:#{1,4}[^\n]*\n+)?\s*\**\s*(?:\d+\s*[a-z]?|\(?[a-z])\s*[.)]?\s*\*\*|^\s*(?:#{1,4}[^\n]*\n+)?\s*\(?[a-z]\s*[.)]\s/i;
+function labelParts(blanks) {
+  if (blanks.length < 3) return blanks;
+  let n = 0;
+  return blanks.map(b => {
+    const L = String(b.label || '');
+    if (PART_MARK.test(L)) return b;
+    const tag = `**(${String.fromCharCode(97 + (n++ % 26))})**`;
+    // keep a section heading on top: "### 2 · Title\n\n(a) …"
+    const m = L.match(/^(\s*#{1,4}[^\n]*\n+)([\s\S]*)$/);
+    return { ...b, label: m ? `${m[1]}${tag} ${m[2]}` : (L.trim() ? `${tag} ${L}` : tag) };
+  });
+}
+
 function normalizeBlank(b, i) {
   const o = typeof b === 'string' ? { answers: [b] } : { ...b };
   const answers = asArray(o.answers ?? o.answer ?? o.correct).filter(a => typeof a !== 'boolean').map(String);
@@ -240,7 +256,7 @@ function normalizeFrq(info) {
 
 function normalizeText(info) {
   let blanks;
-  if (Array.isArray(info.blanks) && info.blanks.length) blanks = info.blanks.map(normalizeBlank);
+  if (Array.isArray(info.blanks) && info.blanks.length) blanks = labelParts(info.blanks.map(normalizeBlank));
   else {
     const single = {
       answers: info.answers ?? info.answer,
