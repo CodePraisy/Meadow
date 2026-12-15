@@ -1455,7 +1455,14 @@ function partsNav(q, st) {
   const marks = shown ? Object.fromEntries(last.blanks.map(b => [b.id, b.correct])) : {};
   // a part left empty in that submission counts as not attempted (grey), not as wrong
   const triedIn = id => { const v = last?.answer?.values?.[id]; return Array.isArray(v) ? v.length > 0 : String(v ?? '').trim() !== ''; };
-  const nameOf = (b, i) => (String(b.label || '').match(/\*\*\s*(\d+\s*[a-z]?)\s*[.)]?\s*\*\*/i) || [])[1]?.replace(/\s+/g, '') || String(i + 1);
+  // "**3a.**" -> 3a; a plain lettered part "**(a)**" / "(b)" / "c." with no number -> a, b, c (all one section)
+  const nameOf = (b, i) => {
+    const L = String(b.label || '');
+    const num = (L.match(/\*\*\s*(\d+\s*[a-z]?)\s*[.)]?\s*\*\*/i) || [])[1];
+    if (num) return num.replace(/\s+/g, '');
+    const letter = (L.match(/^\s*(?:#{1,4}[^\n]*\n+)?\s*\**\s*\(?([a-z])\s*[.)]\s*\**/i) || [])[1];
+    return letter ? letter.toLowerCase() : String(i + 1);
+  };
   const plain = t => String(t || '').replace(/```[\s\S]*?```/g, '').replace(/[#*_`>$\\]/g, '').replace(/\s+/g, ' ').trim().slice(0, 110);
   const filled = id => { const el = $(`#view [data-blank="${id}"]`); const v = el ? el.value : ''; return Array.isArray(v) ? v.length > 0 : String(v ?? '').trim() !== ''; };
   const totalW = q.text.blanks.reduce((t, b) => t + (b.bonus ? 0 : (b.weight ?? 1)), 0) || 1;
@@ -1466,7 +1473,7 @@ function partsNav(q, st) {
   let secTitle = '';
   const tiles = q.text.blanks.map((b, i) => {
     const name = nameOf(b, i);
-    const mm = name.match(/^(\d+)([a-z]?)$/i) || [null, name, ''];
+    const mm = name.match(/^(\d+)([a-z]?)$/i) || (/^[a-z]$/.test(name) ? [null, '1', name] : [null, name, '']);
     const step = mm[1], sub = mm[2] || '';
     const m = b.id in marks ? (marks[b.id] ? 'ok' : triedIn(b.id) ? 'bad' : 'skip') : '';
     const t = h('button', { type: 'button', class: 'pn-tile' + (m ? ' ' + m : '') + (b.bonus ? ' bonus' : ''), 'data-part': b.id, title: `${name}: ${plain(b.label)}`,
