@@ -1525,9 +1525,15 @@ function partsNav(q, st) {
   if (view) { view.addEventListener('input', refresh); view.addEventListener('change', refresh); }
   function fitSections() {
     // up to 3 parts: half width; 4 or more: a full row (that wraps if it has to)
-    rows.forEach(r => r.classList.toggle('wide', r.querySelectorAll('.pn-tile').length >= 4));
+    // and any section whose tiles would wrap at half width (e.g. once the points read "5/5 pts"), or the only section
+    rows.forEach(r => r.classList.toggle('wide', rows.length === 1 || r.querySelectorAll('.pn-tile').length >= 4));
+    for (const r of rows) {
+      if (r.classList.contains('wide')) continue;
+      const ts = r.querySelectorAll('.pn-tile');
+      if (ts.length > 1 && ts[ts.length - 1].offsetTop > ts[0].offsetTop + 2) r.classList.add('wide');
+    }
   }
-  fitSections();
+  fitSections(); requestAnimationFrame(() => { if (!body.hidden) fitSections(); }); // again once it is on the page, to measure
   requestAnimationFrame(refresh);
   return card;
 }
